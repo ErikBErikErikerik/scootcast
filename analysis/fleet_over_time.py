@@ -25,9 +25,9 @@ Usage:
 AI citation: the module docstring and the first imports were written by
 Moritz with tutoring by Claude Code. The corrected imports, the sys.path setup
 and the constants were written by Claude Code (model Claude Sonnet 5.5,
-Anthropic) on 2026-11-30 via /takeover. The functions slot_totals,
+Anthropic) on 2026-11-30 and reviewed by Moritz. The functions slot_totals,
 daily_fleet, plot_fleet and main were written by Claude Code (model Claude
-Opus 5.5, Anthropic) on 2026-11-30 via /takeover.
+Opus 5.5, Anthropic) on 2026-11-30 and reviewed by Moritz.
 """
 
 
@@ -60,7 +60,7 @@ EVENING_START_HOUR = 18
 EVENING_END_HOUR = 22
 
 # Line labels and colors of the plot, one entry per vehicle type.
-LABELS = {"scooter": "E-Scooter", "bike": "Velos (E-Bikes und Cargo-Bikes)"}
+LABELS = {"scooter": "E-scooters", "bike": "Bikes (e-bikes and cargo bikes)"}
 COLORS = {"scooter": "#257de0", "bike": "#f47230"}
 MARKERS = {"scooter": "o", "bike": "s"}
 
@@ -124,9 +124,9 @@ def plot_fleet(daily, path):
                 color=COLORS[vehicle], marker=MARKERS[vehicle], markersize=5,
                 linewidth=2)
 
-    ax.set_title("Flottengrösse in St. Gallen am Vorabend (letzter Stand bis 22:00)")
-    ax.set_xlabel("Datum")
-    ax.set_ylabel("Verfügbare Fahrzeuge")
+    ax.set_title("Evening fleet size in St. Gallen (last snapshot until 22:00)")
+    ax.set_xlabel("Date")
+    ax.set_ylabel("Available vehicles")
     # Starting at 0 shows the decline at its true size; a cut axis would
     # make it look bigger.
     ax.set_ylim(bottom=0)
