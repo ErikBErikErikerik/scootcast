@@ -1,33 +1,28 @@
-""" map_view.py shows e-scooters on map of St. Gallen """
+"""this shows the live scooters as dots on the map
+
+AI citation: this file was written with help from Claude (model Claude Opus 5.5,
+Anthropic) on 2026-11-25 and reviewed by the project team.
+"""
+
 import pandas as pd
 import streamlit as st
 
 
 def show_map(scooters):
-    """ shows a list of scooter on a map.
+    """shows a list of scooters on the map
+
     scooters: list of dictionaries with the keys 'lat' and 'lon'
     """
-
-
-    # when no scooter -> show a message, not empty map
+    # show message instead of empty map when no scooters
     if len(scooters) == 0:
         st.write('No e-scooters available.')
         return
 
-
-    # collect coordinates in a panda table with collumns 'lat' and 'lon'
+    # collect the coordinates in a pandas table with the columns 'lat' and 'lon'
     coordinates = pd.DataFrame({
         'lat': [scooter['lat'] for scooter in scooters],
-        'lon': [scooter['lon'] for scooter in scooters]
+        'lon': [scooter['lon'] for scooter in scooters],
     })
 
-    # how many scooters are there?
-    st.write(f'**{len(scooters)}** e-scooters found')
-
-    # draw map
-    #st.map is external
-    #needs column names 'lat' and 'lon'
+    # EXTERNAL: st.map (Streamlit docs). It needs the column names 'lat' and 'lon'.
     st.map(coordinates)
-
-# AI citation: this file was assisted and corrected by Claude (model Claude Opus 5.5,
-# Anthropic) on 2026-11-25, which was reviewed by the team.
