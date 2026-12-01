@@ -1,0 +1,179 @@
+{
+  "model": "hist_gradient_boosting",
+  "target": "available",
+  "features": [
+    "hour",
+    "minute_of_day",
+    "weekday",
+    "is_weekend",
+    "lecture_period",
+    "lat",
+    "lon",
+    "rate_cell",
+    "rate_nearby",
+    "recent_cell",
+    "recent_nearby",
+    "history_days",
+    "evening_count_cell",
+    "evening_count_nearby",
+    "evening_fleet"
+  ],
+  "weather_used": false,
+  "sklearn_version": "1.9.0",
+  "trained_on": "all days 2026-11-02 to 2026-11-30",
+  "train_from": "2026-11-02",
+  "train_to": "2026-11-30",
+  "eval_split_date": "2026-11-21",
+  "eval_end": "2026-12-06",
+  "trained_at": "2026-12-01T14:40:02+01:00",
+  "random_state": 42,
+  "beats_baseline_evening": true,
+  "metrics": [
+    {
+      "model": "logistic_regression",
+      "segment": "workday",
+      "n": 394785,
+      "brier": 0.1408507074,
+      "bss_evening": 0.0157025446,
+      "false_alarm": 0.0340590448
+    },
+    {
+      "model": "logistic_regression",
+      "segment": "weekend",
+      "n": 266910,
+      "brier": 0.1557371463,
+      "bss_evening": -0.001506419,
+      "false_alarm": 0.0373384287
+    },
+    {
+      "model": "logistic_regression",
+      "segment": "commute",
+      "n": 33480,
+      "brier": 0.1252053533,
+      "bss_evening": -0.0271693485,
+      "false_alarm": 0.0226403823
+    },
+    {
+      "model": "hist_gradient_boosting",
+      "segment": "workday",
+      "n": 394785,
+      "brier": 0.1232483674,
+      "bss_evening": 0.1387117849,
+      "false_alarm": 0.0366553947
+    },
+    {
+      "model": "hist_gradient_boosting",
+      "segment": "weekend",
+      "n": 266910,
+      "brier": 0.1400670461,
+      "bss_evening": 0.0992640542,
+      "false_alarm": 0.0367427223
+    },
+    {
+      "model": "hist_gradient_boosting",
+      "segment": "commute",
+      "n": 33480,
+      "brier": 0.1037762437,
+      "bss_evening": 0.1486324363,
+      "false_alarm": 0.0301373955
+    },
+    {
+      "model": "baseline_evening",
+      "segment": "workday",
+      "n": 394785,
+      "brier": 0.1430977055,
+      "bss_evening": 0.0,
+      "false_alarm": 0.0999784693
+    },
+    {
+      "model": "baseline_evening",
+      "segment": "weekend",
+      "n": 266910,
+      "brier": 0.1555028938,
+      "bss_evening": 0.0,
+      "false_alarm": 0.0986324978
+    },
+    {
+      "model": "baseline_evening",
+      "segment": "commute",
+      "n": 33480,
+      "brier": 0.121893584,
+      "bss_evening": 0.0,
+      "false_alarm": 0.0798387097
+    }
+  ],
+  "ablation_with_weather": [
+    {
+      "model": "logistic_regression",
+      "segment": "workday",
+      "n": 394785,
+      "brier": 0.1398151153,
+      "bss_evening": 0.022939503,
+      "false_alarm": 0.024805907
+    },
+    {
+      "model": "logistic_regression",
+      "segment": "weekend",
+      "n": 266910,
+      "brier": 0.1547124037,
+      "bss_evening": 0.005083443,
+      "false_alarm": 0.035393953
+    },
+    {
+      "model": "logistic_regression",
+      "segment": "commute",
+      "n": 33480,
+      "brier": 0.1242836111,
+      "bss_evening": -0.0196074889,
+      "false_alarm": 0.015651135
+    },
+    {
+      "model": "hist_gradient_boosting",
+      "segment": "workday",
+      "n": 394785,
+      "brier": 0.1226184977,
+      "bss_evening": 0.1431134608,
+      "false_alarm": 0.0341325025
+    },
+    {
+      "model": "hist_gradient_boosting",
+      "segment": "weekend",
+      "n": 266910,
+      "brier": 0.1410926838,
+      "bss_evening": 0.0926684361,
+      "false_alarm": 0.0377542992
+    },
+    {
+      "model": "hist_gradient_boosting",
+      "segment": "commute",
+      "n": 33480,
+      "brier": 0.1034239359,
+      "bss_evening": 0.1515227257,
+      "false_alarm": 0.0274492234
+    },
+    {
+      "model": "baseline_evening",
+      "segment": "workday",
+      "n": 394785,
+      "brier": 0.1430977055,
+      "bss_evening": 0.0,
+      "false_alarm": 0.0999784693
+    },
+    {
+      "model": "baseline_evening",
+      "segment": "weekend",
+      "n": 266910,
+      "brier": 0.1555028938,
+      "bss_evening": 0.0,
+      "false_alarm": 0.0986324978
+    },
+    {
+      "model": "baseline_evening",
+      "segment": "commute",
+      "n": 33480,
+      "brier": 0.121893584,
+      "bss_evening": 0.0,
+      "false_alarm": 0.0798387097
+    }
+  ]
+}
