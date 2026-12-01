@@ -163,3 +163,47 @@ bekannt sein. Dafür steht in der Docstring jeder Feature-Spalte in
 `build_dataset.py` ein kurzes "kein Leck"-Argument; der zentrale Trick
 ist das `shift(1)` in den Rate-Features und die `<=22:00`-Grenze in den
 Abend-Features.
+
+## Wetter-Ablation und finales Modell
+
+**Ablation (Lauf vom 01.12.2026):** `hist_gradient_boosting` einmal mit
+allen 17 Features und einmal ohne `temperature_c` und `precipitation_mm`
+(15 Features), Brier auf dem Testset ab `SPLIT_DATE`:
+
+| Segment | mit Wetter | ohne Wetter |
+|---|---|---|
+| Werktag | 0.1226 | 0.1232 |
+| Wochenende | 0.1411 | 0.1401 |
+| Pendlerzeit (Werktag 07:00 bis 08:59) | 0.1034 | 0.1038 |
+
+Alle Unterschiede liegen unter 0.001 und zeigen nicht in dieselbe Richtung:
+am Werktag hilft das Wetter minimal, am Wochenende schadet es minimal.
+
+**Entscheid: ohne Wetter** (Erik, 01.12.2026). Entschieden wurde zwar am
+Testset, aber zugunsten des **einfacheren** Modells, also kein
+Schönrechnen. Dazu kommt das Caveat aus Gruppe A: Im Training sieht das
+Modell das tatsächliche Wetter, die App hätte nur die Prognose vom
+Vorabend; in der App wäre der Nutzen also eher noch kleiner. Folge:
+`forecast_for()` wird nicht gebraucht, und die App hängt nicht von
+Open-Meteo ab. Die Ablation läuft in `train.py` weiter mit, damit die
+Zahlen reproduzierbar bleiben (`ablation_with_weather` in der JSON).
+
+**Befund fürs Video:** "Weather doesn't matter for tomorrow morning, last
+night's position does."
+
+**Zahlen eingefroren:** `EVAL_END = 2026-12-06`. `train.py` lässt direkt
+nach dem Laden alle späteren Tage weg. Test läuft damit vom 21.11. bis und
+mit 6.12.2026; danach ändern sich die Kennzahlen nicht mehr, egal wie
+viele Daten der Bot noch sammelt.
+
+**Finales Modell:** Gewählt wird das Modell (nie eine Baseline) mit dem
+tiefsten Werktags-Brier ohne Wetter, erwartungsgemäss
+`hist_gradient_boosting`. Es schlägt `baseline_evening` an jedem einzelnen
+Test-Werktag, nicht nur im Mittel. **Alle Kennzahlen stammen aus dem
+Split.** Das gespeicherte Modell wird danach noch einmal auf **allen
+Tagen bis `EVAL_END`** trainiert, damit die App möglichst aktuelle Daten
+zur schrumpfenden Flotte kennt. Auf diesen Tagen lässt es sich nicht mehr
+ehrlich messen, deshalb stehen in `model/artifacts/model_scooter.json`
+die Split-Zahlen. `scikit-learn` ist in `requirements.txt` auf 1.9.0
+festgelegt, weil eine joblib-Datei sich oft nur mit derselben Version
+laden lässt.
