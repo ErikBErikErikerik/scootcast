@@ -2,18 +2,22 @@
 
 They need no network and no real data: only tiny hand-made tables.
 
-AI citation: this file was generated with Claude Code (model Claude Sonnet 5.5,
-Anthropic) on 2026-12-01 and reviewed by Moritz.
+AI citation: this file was generated with Claude Code (models Claude Sonnet 5.5
+and Claude Opus 5.5, Anthropic) on 2026-12-01 and reviewed by Moritz.
 """
 
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import sklearn
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "model"))
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_DIR / "model"))
 
 import train
 from build_dataset import BASELINES, SPLIT_DATE, TARGETS, split_by_day
@@ -96,6 +100,108 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(
             set(train.make_models()), {"logistic_regression", "hist_gradient_boosting"}
         )
+
+
+
+def make_small_data(n=200):
+    """Return n random rows with every MODEL_FEATURES column, time and available.
+
+    Random but fixed (seed 42). No column is completely empty, otherwise
+    HistGradientBoosting would refuse to train.
+    """
+    rng = np.random.default_rng(42)
+    data = pd.DataFrame(
+        {column: rng.random(n) for column in train.MODEL_FEATURES}
+    )
+    data["is_weekend"] = rng.integers(0, 2, n)
+    data["hour"] = rng.integers(0, 24, n)
+    data[train.TARGET] = rng.integers(0, 2, n)
+    data["time"] = pd.date_range(
+        "2026-11-02", periods=n, freq="h", tz="Europe/Zurich"
+    )
+    return data
+
+
+def make_results(brier_hgb, brier_lr, brier_evening):
+    """Return a hand-made result table with workday rows for three names."""
+    rows = []
+    for name, brier in (
+        ("hist_gradient_boosting", brier_hgb),
+        ("logistic_regression", brier_lr),
+        ("baseline_evening", brier_evening),
+        ("rate_cell", 0.3),
+    ):
+        for segment in ("workday", "weekend", "commute"):
+            rows.append(
+                {
+                    "model": name,
+                    "segment": segment,
+                    "n": np.int64(10),
+                    "brier": brier,
+                    "bss_evening": np.nan if name == "baseline_evening" else 0.1,
+                    "false_alarm": 0.05,
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+class SaveTests(unittest.TestCase):
+    def test_model_features_have_no_weather(self):
+        self.assertEqual(len(train.MODEL_FEATURES), 15)
+        self.assertFalse(set(train.WEATHER) & set(train.MODEL_FEATURES))
+
+    def test_save_and_load_round_trip(self):
+        data = make_small_data()
+        model = train.fit_model("hist_gradient_boosting", train.MODEL_FEATURES, data)
+        info = train.build_info(
+            "hist_gradient_boosting",
+            make_results(0.12, 0.14, 0.143),
+            make_results(0.12, 0.14, 0.143),
+            data,
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            train.save_model(model, info, artifacts_dir=folder)
+            loaded, loaded_info = train.load_model(artifacts_dir=folder)
+        p = loaded.predict_proba(data[train.MODEL_FEATURES])[:, 1]
+        self.assertTrue(((p >= 0) & (p <= 1)).all())
+        self.assertEqual(list(loaded.feature_names_in_), loaded_info["features"])
+        self.assertEqual(loaded_info["sklearn_version"], sklearn.__version__)
+        self.assertFalse(loaded_info["weather_used"])
+
+    def test_build_info_is_plain_json(self):
+        # numpy int64 and NaN in the tables must not break json.dumps.
+        data = make_small_data()
+        info = train.build_info(
+            "hist_gradient_boosting",
+            make_results(0.12, 0.14, 0.143),
+            make_results(0.12, 0.14, 0.143),
+            data,
+        )
+        text = json.dumps(info)
+        self.assertNotIn("NaN", text)
+        self.assertTrue(info["beats_baseline_evening"])
+        self.assertEqual(info["train_from"], "2026-11-02")
+        # Only the three report names, three segments each.
+        self.assertEqual(len(info["metrics"]), 9)
+        self.assertEqual(set(info["metrics"][0]), set(train.REPORT_COLUMNS))
+
+    def test_choose_best_never_returns_a_baseline(self):
+        # baseline_evening has the lowest Brier, but a model must be chosen.
+        results = make_results(0.15, 0.14, 0.10)
+        self.assertEqual(train.choose_best(results), "logistic_regression")
+
+    def test_limit_to_eval_end_keeps_the_last_day_only(self):
+        times = pd.to_datetime(["2026-12-06 23:50", "2026-12-07 00:00"]).tz_localize(
+            "Europe/Zurich"
+        )
+        df = pd.DataFrame({"time": times})
+        kept = train.limit_to_eval_end(df)
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(kept["time"].dt.date.iloc[0], train.EVAL_END)
+
+    def test_scikit_learn_version_is_pinned(self):
+        lines = (PROJECT_DIR / "requirements.txt").read_text().splitlines()
+        self.assertTrue(any(line.startswith("scikit-learn==") for line in lines))
 
 
 if __name__ == "__main__":

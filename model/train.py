@@ -28,18 +28,32 @@ Metrics per segment (workday, weekend, commute): Brier score, Brier Skill
 Score against the constant and against baseline_evening, false-alarm rate,
 mean prediction and actual share.
 
+Final model (part 2): the data is cut at EVAL_END so that the numbers stay
+frozen for README, model page and video. The model with the lowest workday
+Brier score on the split (features without weather, MODEL_FEATURES) is chosen,
+trained once more on all days up to EVAL_END and saved to model/artifacts/ as
+model_scooter.joblib, together with model_scooter.json (feature order, data
+range, sklearn version and the metrics from the split). The metrics always
+come from the split: a model cannot be measured honestly on days it has seen.
+load_model() reads both files back for model/predict.py.
+
 Usage:
     python3 model/train.py
 
-AI citation: this file was generated with Claude Code (model Claude Sonnet
-5.5, Anthropic) on 2026-12-01 and reviewed by Moritz.
+AI citation: this file was generated with Claude Code (models Claude Sonnet
+5.5 and Claude Opus 5.5, Anthropic) on 2026-12-01 and reviewed by Moritz.
 """
 
+import json
 import sys
+from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
+import joblib
 import numpy as np
 import pandas as pd
+import sklearn
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
@@ -51,6 +65,7 @@ sys.path.insert(0, str(MODEL_DIR))
 from build_dataset import (  # noqa: E402
     FEATURES_A,
     FEATURES_B,
+    SPLIT_DATE,
     _brier,
     _false_alarm_rate,
     load_training_table,
@@ -80,6 +95,24 @@ COMPARISON_COLUMNS = ["baseline_week", "rate_cell", "baseline_evening", TARGET]
 
 # Model-free references that are scored with the same function as the models.
 BASELINE_COLUMNS = ["baseline_evening", "rate_cell"]
+
+# Features of the final model: without weather (Erik's decision of 2026-12-01,
+# based on the ablation, see model/model_decisions.md). 15 columns, and this
+# order is the order the saved model expects.
+MODEL_FEATURES = [f for f in FEATURES if f not in WEATHER]
+
+# Last day that is used at all. Freezes the numbers: test runs from the split
+# date up to and including this day, and the final model sees no later day.
+EVAL_END = date(2026, 12, 6)
+
+# Where the final model and its description are written.
+ARTIFACTS_DIR = MODEL_DIR / "artifacts"
+MODEL_FILE = "model_scooter.joblib"
+INFO_FILE = "model_scooter.json"
+
+# Rows and columns of the result tables that go into the JSON file.
+REPORT_MODELS = ["hist_gradient_boosting", "logistic_regression", "baseline_evening"]
+REPORT_COLUMNS = ["model", "segment", "n", "brier", "bss_evening", "false_alarm"]
 
 
 def make_models():
@@ -199,19 +232,178 @@ def run_experiment(features, train, test):
     return pd.DataFrame(results)
 
 
-def main():
-    """Load the data, split by day and print the results with and without weather."""
-    df = load_training_table("scooter")
-    train, test = split_by_day(df)
-    print(f"train rows: {len(train):_}, test rows: {len(test):_}")
+def limit_to_eval_end(df):
+    """Return only the rows up to and including EVAL_END (local date).
 
-    without_weather = [f for f in FEATURES if f not in WEATHER]
-    for label, features in (
-        ("with weather", FEATURES),
-        ("without weather (ablation)", without_weather),
-    ):
-        print(f"\n=== {label}: {len(features)} features ===")
-        print(run_experiment(features, train, test).round(4).to_string(index=False))
+    Called right after loading, so later days never reach the split, the
+    metrics or the final model. Before EVAL_END this changes nothing.
+    """
+    return df[df["time"].dt.date <= EVAL_END].reset_index(drop=True)
+
+
+def choose_best(results):
+    """Return the name of the model with the lowest workday Brier score.
+
+    Only names from make_models() count, never a baseline: we have to ship a
+    trained model, even if a baseline happened to score better.
+    """
+    is_model = results["model"].isin(list(make_models()))
+    workday = results["segment"] == "workday"
+    best = results[is_model & workday].sort_values("brier").iloc[0]
+    return str(best["model"])
+
+
+def fit_model(name, features, data):
+    """Return a fresh model `name` from make_models(), trained on `data`.
+
+    A new, unfitted model is used on purpose (and not one from
+    run_experiment), so it is clear which data the saved model has seen.
+    """
+    model = make_models()[name]
+    model.fit(data[features], data[TARGET])
+    return model
+
+
+def _report(results):
+    """Return the REPORT_MODELS rows and REPORT_COLUMNS as plain JSON values.
+
+    to_json turns numpy numbers into normal numbers and NaN into null, which
+    json.dump cannot do on its own.
+    """
+    table = results[results["model"].isin(REPORT_MODELS)][REPORT_COLUMNS]
+    return json.loads(table.to_json(orient="records"))
+
+
+def _workday_brier(results, name):
+    """Return the workday Brier score of model or baseline `name`."""
+    row = results[(results["model"] == name) & (results["segment"] == "workday")]
+    return float(row["brier"].iloc[0])
+
+
+def build_info(name, results_main, results_ablation, data):
+    """Return the dict that is written to model_scooter.json.
+
+    results_main: result table with MODEL_FEATURES (the chosen setup);
+    results_ablation: the same with weather; data: all rows the final model
+    is trained on, which gives train_from and train_to.
+    """
+    days = data["time"].dt.date
+    train_from = days.min().isoformat()
+    train_to = days.max().isoformat()
+    beats = _workday_brier(results_main, name) < _workday_brier(
+        results_main, "baseline_evening"
+    )
+    return {
+        "model": name,
+        "target": TARGET,
+        "features": list(MODEL_FEATURES),
+        "weather_used": any(f in WEATHER for f in MODEL_FEATURES),
+        "sklearn_version": sklearn.__version__,
+        "trained_on": f"all days {train_from} to {train_to}",
+        "train_from": train_from,
+        "train_to": train_to,
+        "eval_split_date": SPLIT_DATE.isoformat(),
+        "eval_end": EVAL_END.isoformat(),
+        "trained_at": datetime.now(ZoneInfo("Europe/Zurich")).isoformat(
+            timespec="seconds"
+        ),
+        "random_state": RANDOM_STATE,
+        "beats_baseline_evening": bool(beats),
+        "metrics": _report(results_main),
+        "ablation_with_weather": _report(results_ablation),
+    }
+
+
+def save_model(model, info, artifacts_dir=ARTIFACTS_DIR):
+    """Write the model (joblib) and its description (JSON) to artifacts_dir.
+
+    Returns (model_path, info_path). The folder is created if it is missing.
+    """
+    artifacts_dir = Path(artifacts_dir)
+    artifacts_dir.mkdir(parents=True, exist_ok=True)
+    model_path = artifacts_dir / MODEL_FILE
+    info_path = artifacts_dir / INFO_FILE
+    joblib.dump(model, model_path)
+    with open(info_path, "w", encoding="utf-8") as f:
+        json.dump(info, f, indent=2)
+        f.write("\n")
+    return model_path, info_path
+
+
+def load_model(artifacts_dir=ARTIFACTS_DIR):
+    """Read the saved model and its description back. Returns (model, info).
+
+    The model only loads safely with the scikit-learn version in
+    info["sklearn_version"], which is why requirements.txt pins it.
+    """
+    artifacts_dir = Path(artifacts_dir)
+    model = joblib.load(artifacts_dir / MODEL_FILE)
+    with open(artifacts_dir / INFO_FILE, encoding="utf-8") as f:
+        info = json.load(f)
+    return model, info
+
+
+def per_day_table(name, features, train, test):
+    """Return one row per test workday: Brier of model `name` vs. baseline_evening.
+
+    Optional check for the Q&A: if the model is better on every single day,
+    its lead is not luck on a few days. The model is trained on train only,
+    like in run_experiment. Printed only, not written to the JSON.
+    """
+    model = fit_model(name, features, train)
+    rows = comparison_rows(test)
+    rows = rows[rows["is_weekend"] == 0].reset_index(drop=True)
+    rows["p"] = model.predict_proba(rows[features])[:, 1]
+    rows["day"] = rows["time"].dt.date
+    table = []
+    for day, block in rows.groupby("day"):
+        y = block[TARGET].to_numpy()
+        brier_model = _brier(y, block["p"].to_numpy())
+        brier_evening = _brier(y, block["baseline_evening"].to_numpy())
+        table.append(
+            {
+                "day": day.isoformat(),
+                "n": len(block),
+                "brier_model": brier_model,
+                "brier_evening": brier_evening,
+                "model_better": brier_model < brier_evening,
+            }
+        )
+    return pd.DataFrame(table)
+
+
+def main():
+    """Evaluate on the split, then train the chosen model on all days and save it."""
+    data = limit_to_eval_end(load_training_table("scooter"))
+    train, test = split_by_day(data)
+    print(f"train rows: {len(train):_}, test rows: {len(test):_} (up to {EVAL_END})")
+
+    print(f"\n=== without weather (chosen setup): {len(MODEL_FEATURES)} features ===")
+    results_main = run_experiment(MODEL_FEATURES, train, test)
+    print(results_main.round(4).to_string(index=False))
+
+    print(f"\n=== with weather (ablation): {len(FEATURES)} features ===")
+    results_ablation = run_experiment(FEATURES, train, test)
+    print(results_ablation.round(4).to_string(index=False))
+
+    name = choose_best(results_main)
+    print(f"\nchosen model: {name} (lowest workday Brier without weather)")
+
+    print(f"\n=== {name} vs. baseline_evening per test workday ===")
+    days = per_day_table(name, MODEL_FEATURES, train, test)
+    print(days.round(4).to_string(index=False))
+    print(f"{name} better on {int(days['model_better'].sum())} of {len(days)} days")
+
+    # Final model: same setup, but trained on all days up to EVAL_END.
+    final = fit_model(name, MODEL_FEATURES, data)
+    info = build_info(name, results_main, results_ablation, data)
+    model_path, info_path = save_model(final, info)
+    size_mb = model_path.stat().st_size / 1_000_000
+    print(f"\nsaved {model_path.name} ({size_mb:.2f} MB) and {info_path.name}")
+    print(f"trained on {info['trained_on']}, beats baseline_evening: "
+          f"{info['beats_baseline_evening']}")
+    if size_mb > 5:
+        print("warning: model file is larger than 5 MB")
 
 
 if __name__ == "__main__":
