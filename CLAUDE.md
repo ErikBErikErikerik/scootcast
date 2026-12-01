@@ -1,10 +1,10 @@
 # ScootCast
 
-Streamlit-App für die FCS-Gruppenarbeit an der HSG (5 Personen). Sie sagt voraus, ob zu einer bestimmten Zeit an einem Ort in St. Gallen ein E-Scooter oder Leihvelo verfügbar ist. Abgabe am 10.12.2026 um 23:59 auf Canvas, Video-Präsentation mit Fragerunde am 11.12.2026. Der Projektvorschlag und die Kursvorgaben liegen bei Erik in `~/OneDrive/Unisg/HeSe 2026/Computer Science/group project/`.
+Streamlit-App für die FCS-Gruppenarbeit an der HSG (5 Personen). Sie sagt voraus, ob zu einer bestimmten Zeit an einem Ort in St. Gallen ein E-Scooter verfügbar ist. Leihvelos sagen wir nicht voraus, weil die E-Bike-Flotte Ende November fast vollständig abgezogen wurde. Abgabe am 10.12.2026 um 23:59 auf Canvas, Video-Präsentation mit Fragerunde am 11.12.2026. Der Projektvorschlag und die Kursvorgaben liegen bei Erik in `~/OneDrive/Unisg/HeSe 2026/Computer Science/group project/`.
 
 ## Regeln
 
-- Antworte auf Deutsch. Code, Kommentare und Commit-Messages sind auf Englisch.
+- Antworte auf Deutsch. Code, Kommentare, Commit-Messages, die README und alle Texte in der App (Titel, Beschriftungen, Meldungen, Grafiken) sind auf Englisch.
 - Pflicht laut Kursregeln: Jede Datei mit KI-generiertem Code bekommt oben einen Hinweis `AI citation` mit Tool, Modell und Datum. Ein Hook in `.claude/settings.json` erinnert daran.
 - Pflicht laut Bewertung: Der Code ist gut kommentiert. Jede Funktion hat einen Docstring.
 - Nur echte, selbst gesammelte Daten verwenden, keine synthetischen Trainingsdaten.

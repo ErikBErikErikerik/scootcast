@@ -1,33 +1,33 @@
 # ScootCast
 
-Sagt voraus, ob morgen früh zu einer bestimmten Uhrzeit ein E-Scooter oder Leihvelo in deiner Nähe steht. Gruppenprojekt im Kurs «Fundamentals and Methods of Computer Science» an der HSG.
+Predicts whether an e-scooter will be near you tomorrow morning at a given time. ScootCast covers e-scooters only: the bike-sharing fleet in St. Gallen was almost completely withdrawn at the end of November 2026. Group project in the course "Fundamentals and Methods of Computer Science" at the University of St. Gallen (HSG).
 
-## Datensammlung
+## Data collection
 
-Die API von sharedmobility.ch zeigt nur den aktuellen Stand. Deshalb speichert GitHub Actions ([collect.yml](.github/workflows/collect.yml)) alle 10 Minuten einen Schnappschuss ins Repository.
+The sharedmobility.ch API only shows the current state. That is why GitHub Actions ([collect.yml](.github/workflows/collect.yml)) saves a snapshot to the repository every 10 minutes.
 
-| Stadt | Ablage | Intervall | Detail |
+| City | Location | Interval | Detail |
 |---|---|---|---|
-| St. Gallen | `data/st_gallen/<Datum>.csv` | 10 Min. | pro Zelle, Anbieter und Fahrzeugtyp |
-| Zürich (Absicherung) | `data/zurich/<Datum>.csv` | 30 Min. | nur pro Zelle (`all` in beiden Spalten) |
+| St. Gallen | `data/st_gallen/<date>.csv` | 10 min | per cell, provider and vehicle type |
+| Zurich (backup) | `data/zurich/<date>.csv` | 30 min | per cell only (`all` in both columns) |
 
-Bricht die grosse Datei ab oder enthält sie keine Fahrzeuge, holt der Scraper St. Gallen stattdessen über die Karten-Schnittstelle von sharedmobility.ch (`api.sharedmobility.ch/v1/sharedmobility/identify`). Zürich fehlt dann für diesen Zeitpunkt. Die Fahrzeugtypen von Dott werden dabei in die Namen der grossen Datei übersetzt. Andere Anbieter behalten den Namen der Karte, zum Beispiel `carvelo2go:E-CargoBike`.
+If the large feed fails or lists no vehicles, the scraper fetches St. Gallen through the map interface of sharedmobility.ch instead (`api.sharedmobility.ch/v1/sharedmobility/identify`). Zurich is then missing for that point in time. Dott's vehicle types are translated into the names used by the large feed. Other providers keep the name from the map, for example `carvelo2go:E-CargoBike`.
 
-### Datenformat
+### Data format
 
 ```text
 timestamp,cell_id,provider_id,vehicle_type_id,count
 2026-11-02T20:50:00Z,26377_3500,dott_st-gallen,dott_st-gallen:dott_scooter,1
 ```
 
-- `timestamp`: Zeitpunkt in **UTC**, abgerundet auf das Intervall. Für Uhrzeit und Wochentag zuerst nach `Europe/Zurich` umrechnen. Dateien sind ebenfalls nach UTC-Tag benannt.
-- `cell_id`: Zelle im 200-m-Raster, Zeile und Spalte. `collect.cell_center()` liefert den Mittelpunkt für die Karte.
-- `count`: Anzahl mietbarer Fahrzeuge. Gesperrte und reservierte Fahrzeuge werden nicht gezählt.
-- Zellen ohne Fahrzeug haben **keine Zeile**. Eine fehlende Zelle bedeutet also «0 Fahrzeuge», wenn der Zeitpunkt selbst in den Daten vorkommt.
+- `timestamp`: point in time in **UTC**, rounded down to the interval. Convert to `Europe/Zurich` first to get the local time and weekday. Files are also named by UTC day.
+- `cell_id`: cell in the 200 m grid, row and column. `collect.cell_center()` returns its center for the map.
+- `count`: number of rentable vehicles. Disabled and reserved vehicles are not counted.
+- Cells without a vehicle have **no row**. A missing cell therefore means "0 vehicles", as long as the point in time itself is in the data.
 
-### Befehle
+### Commands
 
-Keine zusätzlichen Pakete nötig, nur Python 3.11 oder neuer.
+The collector needs no extra packages, only Python 3.11 or newer.
 
 ```bash
 python3 collector/collect.py
@@ -41,32 +41,32 @@ python3 collector/check_gaps.py
 python3 -m unittest discover tests
 ```
 
-## Auswertung
+## Analysis
 
-`analysis/load_data.py` liest die Daten, rechnet die Zeit in Schweizer Ortszeit um und lässt bekannte Störungen aus `analysis/outages.csv` weg. Ein Beispiel ist das Tagesprofil pro Ort, getrennt nach Werktag und Wochenende:
+`analysis/load_data.py` reads the data, converts the time to Swiss local time and leaves out known outages listed in `analysis/outages.csv`. One example is the daily profile per place, split into workdays and weekends:
 
 ```bash
 python3 analysis/daily_profile.py st_gallen --vehicle scooter
 ```
 
-## Arbeiten mit Claude Code
+## Working with Claude Code
 
-Den Ordner in Claude Code öffnen. `CLAUDE.md` enthält die Projektregeln, `.claude/settings.json` die gemeinsamen Rechte und einen Hook, der an die KI-Zitierung erinnert. Drei Befehle stehen bereit:
+Open the folder in Claude Code. `CLAUDE.md` contains the project rules, `.claude/settings.json` the shared permissions and a hook that reminds about the AI citation. Three commands are available:
 
-- `/sammlung`: prüft, ob die Datensammlung läuft
-- `/trends`: wertet die Daten aus und erklärt die Muster
-- `/abgabe-check`: prüft den Stand gegen die 8 Bewertungskriterien
+- `/sammlung`: checks whether data collection is running
+- `/trends`: analyses the data and explains the patterns
+- `/abgabe-check`: checks the current state against the 8 grading criteria
 
-Eigene Einstellungen gehören in `.claude/settings.local.json`, die nicht ins Repo kommt.
+Personal settings belong in `.claude/settings.local.json`, which is not committed.
 
-## Zusammenarbeit
+## Collaboration
 
-Der Bot committet laufend neue Daten. Deshalb vor dem Pushen immer zuerst `git pull --rebase` ausführen.
+The bot commits new data continuously. Always run `git pull --rebase` before pushing.
 
-## Quellen
+## Sources
 
-- Fahrzeugdaten: Bundesamt für Energie (BFE), [sharedmobility.ch](https://sharedmobility.ch/gbfs.json), via opendata.swiss
+- Vehicle data: Swiss Federal Office of Energy (SFOE), [sharedmobility.ch](https://sharedmobility.ch/gbfs.json), via opendata.swiss
 
-## KI-Nutzung
+## Use of AI
 
-Die Kursregeln verlangen, generierten Code in der Quelle zu zitieren. Jede generierte Datei trägt deshalb oben einen Hinweis `AI citation`.
+The course rules require generated code to be cited in the source. Every generated file therefore carries an `AI citation` note at the top.
