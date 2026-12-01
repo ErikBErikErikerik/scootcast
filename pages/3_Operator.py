@@ -179,7 +179,7 @@ def main():
     n_scooters = st.sidebar.slider("Scooters you can move overnight", 0, 100, 20)
     cost_per_move = st.sidebar.slider("Cost per moved scooter (CHF)", 1, 30, 5)
     value_per_cell = st.sidebar.slider(
-        "Value of a filled cell (CHF)", 1, 50, 15,
+        "Value of a filled cell (CHF)", 1, 50, 25,
         help="Rough value of the rides a scooter enables when it is where people need it.",
     )
 
