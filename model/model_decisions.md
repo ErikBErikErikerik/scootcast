@@ -178,6 +178,8 @@ allen 17 Features und einmal ohne `temperature_c` und `precipitation_mm`
 
 Alle Unterschiede liegen unter 0.001 und zeigen nicht in dieselbe Richtung:
 am Werktag hilft das Wetter minimal, am Wochenende schadet es minimal.
+Die Tabelle zeigt den Entscheidungslauf vom 01.12. Die finalen Zahlen
+stehen in `model/artifacts/model_scooter.json`.
 
 **Entscheid: ohne Wetter** (Erik, 01.12.2026). Entschieden wurde zwar am
 Testset, aber zugunsten des **einfacheren** Modells, also kein
@@ -191,10 +193,15 @@ Zahlen reproduzierbar bleiben (`ablation_with_weather` in der JSON).
 **Befund fürs Video:** "Weather doesn't matter for tomorrow morning, last
 night's position does."
 
-**Zahlen eingefroren:** `EVAL_END = 2026-12-06`. `train.py` lässt direkt
-nach dem Laden alle späteren Tage weg. Test läuft damit vom 21.11. bis und
-mit 6.12.2026; danach ändern sich die Kennzahlen nicht mehr, egal wie
-viele Daten der Bot noch sammelt.
+**Zahlen eingefroren:** `EVAL_END = 2026-12-05` (Erik, 02.12.2026). Der
+letzte Lauf ist am So 6.12., dann ist der 5.12. komplett in den Daten.
+`train.py` lässt direkt nach dem Laden alle späteren Tage weg und druckt
+vorher, bis zu welchem Tag die Tabelle reicht. Test läuft damit vom 21.11.
+bis und mit 5.12.2026; danach ändern sich die Kennzahlen nicht mehr, egal
+wie viele Daten der Bot noch sammelt.
+
+Gespeichert wird nur mit `python model/train.py --save`; ohne `--save`
+wertet das Skript nur aus, damit ein Testlauf das Modell nicht überschreibt.
 
 **Finales Modell:** Gewählt wird das Modell (nie eine Baseline) mit dem
 tiefsten Werktags-Brier ohne Wetter, erwartungsgemäss
