@@ -1,9 +1,10 @@
-"""Tests for model/train.py. Run them with: python3 -m unittest discover tests
+"""Tests for model/train.py. Run them with: python -m unittest discover tests
 
 They need no network and no real data: only tiny hand-made tables.
 
 AI citation: this file was generated with Claude Code (models Claude Sonnet 5.5
-and Claude Opus 5.5, Anthropic) on 2026-12-01 and reviewed by Moritz.
+and Claude Opus 5.5, Anthropic) on 2026-12-01 and 2026-12-02 and reviewed by
+Moritz.
 """
 
 import json
@@ -119,11 +120,43 @@ def make_small_data(n=200):
     data["time"] = pd.date_range(
         "2026-11-02", periods=n, freq="h", tz="Europe/Zurich"
     )
+    # Five different cells, so n_cells in build_info() must be 5.
+    data["cell_id"] = [f"cell_{i % 5}" for i in range(n)]
     return data
 
 
+def make_per_day():
+    """Return a hand-made per_day_table() result with two test workdays."""
+    return pd.DataFrame(
+        {
+            "day": ["2026-11-23", "2026-11-24"],
+            "n": [np.int64(100), np.int64(120)],
+            "brier_model": [0.12, 0.13],
+            "brier_evening": [0.14, 0.15],
+            "model_better": [np.True_, np.True_],
+        }
+    )
+
+
+def make_rows():
+    """Return a hand-made row-count dict like the one main() builds."""
+    return {"train": 150, "test": 50, "compared": np.int64(40), "final_model": 200}
+
+
+def make_info(data):
+    """Call build_info() with the small hand-made tables of this file."""
+    return train.build_info(
+        "hist_gradient_boosting",
+        make_results(0.12, 0.14, 0.143),
+        make_results(0.12, 0.14, 0.143),
+        data,
+        make_per_day(),
+        make_rows(),
+    )
+
+
 def make_results(brier_hgb, brier_lr, brier_evening):
-    """Return a hand-made result table with workday rows for three names."""
+    """Return a hand-made result table with all score() columns for four names."""
     rows = []
     for name, brier in (
         ("hist_gradient_boosting", brier_hgb),
@@ -138,8 +171,11 @@ def make_results(brier_hgb, brier_lr, brier_evening):
                     "segment": segment,
                     "n": np.int64(10),
                     "brier": brier,
+                    "bss_constant": 0.2,
                     "bss_evening": np.nan if name == "baseline_evening" else 0.1,
                     "false_alarm": 0.05,
+                    "mean_pred": 0.4,
+                    "actual": 0.41,
                 }
             )
     return pd.DataFrame(rows)
@@ -153,12 +189,7 @@ class SaveTests(unittest.TestCase):
     def test_save_and_load_round_trip(self):
         data = make_small_data()
         model = train.fit_model("hist_gradient_boosting", train.MODEL_FEATURES, data)
-        info = train.build_info(
-            "hist_gradient_boosting",
-            make_results(0.12, 0.14, 0.143),
-            make_results(0.12, 0.14, 0.143),
-            data,
-        )
+        info = make_info(data)
         with tempfile.TemporaryDirectory() as folder:
             train.save_model(model, info, artifacts_dir=folder)
             loaded, loaded_info = train.load_model(artifacts_dir=folder)
@@ -171,12 +202,7 @@ class SaveTests(unittest.TestCase):
     def test_build_info_is_plain_json(self):
         # numpy int64 and NaN in the tables must not break json.dumps.
         data = make_small_data()
-        info = train.build_info(
-            "hist_gradient_boosting",
-            make_results(0.12, 0.14, 0.143),
-            make_results(0.12, 0.14, 0.143),
-            data,
-        )
+        info = make_info(data)
         text = json.dumps(info)
         self.assertNotIn("NaN", text)
         self.assertTrue(info["beats_baseline_evening"])
@@ -185,19 +211,76 @@ class SaveTests(unittest.TestCase):
         self.assertEqual(len(info["metrics"]), 9)
         self.assertEqual(set(info["metrics"][0]), set(train.REPORT_COLUMNS))
 
+    def test_build_info_has_the_report_keys(self):
+        # model_report() reads these keys, so the model page needs no maths.
+        data = make_small_data()
+        info = make_info(data)
+        for key in (
+            "name",
+            "description",
+            "segments",
+            "rows",
+            "n_cells",
+            "cells",
+            "per_day",
+        ):
+            self.assertIn(key, info)
+        self.assertEqual(info["name"], "ScootCast scooter availability model")
+        self.assertTrue(
+            info["description"].startswith("HistGradientBoosting classifier that")
+        )
+        self.assertEqual(
+            info["segments"]["commute"], "Workday commute (7:00 to 9:00)"
+        )
+        self.assertEqual(
+            info["rows"],
+            {"train": 150, "test": 50, "compared": 40, "final_model": 200},
+        )
+        self.assertEqual(info["n_cells"], 5)
+        self.assertEqual(
+            info["cells"], ["cell_0", "cell_1", "cell_2", "cell_3", "cell_4"]
+        )
+        self.assertEqual(len(info["cells"]), info["n_cells"])
+        self.assertEqual(len(info["per_day"]), 2)
+        self.assertEqual(
+            set(info["per_day"][0]),
+            {"day", "n", "brier_model", "brier_evening", "model_better"},
+        )
+        self.assertIs(info["per_day"][0]["model_better"], True)
+        for table in (info["metrics"], info["ablation_with_weather"]):
+            for row in table:
+                self.assertEqual(set(row), set(train.REPORT_COLUMNS))
+
+    def test_description_names_the_chosen_model(self):
+        info = train.build_info(
+            "logistic_regression",
+            make_results(0.15, 0.14, 0.143),
+            make_results(0.15, 0.14, 0.143),
+            make_small_data(),
+            make_per_day(),
+            make_rows(),
+        )
+        self.assertTrue(info["description"].startswith("Logistic regression that"))
+
     def test_choose_best_never_returns_a_baseline(self):
         # baseline_evening has the lowest Brier, but a model must be chosen.
         results = make_results(0.15, 0.14, 0.10)
         self.assertEqual(train.choose_best(results), "logistic_regression")
 
     def test_limit_to_eval_end_keeps_the_last_day_only(self):
-        times = pd.to_datetime(["2026-12-06 23:50", "2026-12-07 00:00"]).tz_localize(
+        times = pd.to_datetime(["2026-12-05 23:50", "2026-12-06 00:00"]).tz_localize(
             "Europe/Zurich"
         )
         df = pd.DataFrame({"time": times})
         kept = train.limit_to_eval_end(df)
         self.assertEqual(len(kept), 1)
         self.assertEqual(kept["time"].dt.date.iloc[0], train.EVAL_END)
+
+    def test_parse_args_does_not_save_by_default(self):
+        self.assertFalse(train.parse_args([]).save)
+
+    def test_parse_args_save_flag(self):
+        self.assertTrue(train.parse_args(["--save"]).save)
 
     def test_scikit_learn_version_is_pinned(self):
         lines = (PROJECT_DIR / "requirements.txt").read_text().splitlines()

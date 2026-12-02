@@ -28,22 +28,28 @@ Metrics per segment (workday, weekend, commute): Brier score, Brier Skill
 Score against the constant and against baseline_evening, false-alarm rate,
 mean prediction and actual share.
 
-Final model (part 2): the data is cut at EVAL_END so that the numbers stay
-frozen for README, model page and video. The model with the lowest workday
-Brier score on the split (features without weather, MODEL_FEATURES) is chosen,
-trained once more on all days up to EVAL_END and saved to model/artifacts/ as
-model_scooter.joblib, together with model_scooter.json (feature order, data
-range, sklearn version and the metrics from the split). The metrics always
-come from the split: a model cannot be measured honestly on days it has seen.
-load_model() reads both files back for model/predict.py.
+Final model (part 2): the data is cut at EVAL_END (2026-12-05) so that the
+numbers stay frozen for README, model page and video. The model with the
+lowest workday Brier score on the split (features without weather,
+MODEL_FEATURES) is chosen. Only with --save it is trained once more on all
+days up to EVAL_END and saved to model/artifacts/ as model_scooter.joblib,
+together with model_scooter.json (name, description, feature order, data
+range, row counts, cell list, sklearn version, the metrics from the split and the
+per-day table). Without --save nothing is written, so a test run cannot
+overwrite the saved model. The metrics always come from the split: a model
+cannot be measured honestly on days it has seen. load_model() reads both
+files back; model_report() in model/predict.py reads the JSON.
 
 Usage:
-    python3 model/train.py
+    python model/train.py          # evaluate and print only
+    python model/train.py --save   # evaluate, print and save the model
 
 AI citation: this file was generated with Claude Code (models Claude Sonnet
-5.5 and Claude Opus 5.5, Anthropic) on 2026-12-01 and reviewed by Moritz.
+5.5 and Claude Opus 5.5, Anthropic) on 2026-12-01 and 2026-12-02 and
+reviewed by Moritz.
 """
 
+import argparse
 import json
 import sys
 from datetime import date, datetime
@@ -103,7 +109,9 @@ MODEL_FEATURES = [f for f in FEATURES if f not in WEATHER]
 
 # Last day that is used at all. Freezes the numbers: test runs from the split
 # date up to and including this day, and the final model sees no later day.
-EVAL_END = date(2026, 12, 6)
+# Erik's decision of 2026-12-02: the last run is on Sunday 2026-12-06, when
+# 2026-12-05 is complete in the data.
+EVAL_END = date(2026, 12, 5)
 
 # Where the final model and its description are written.
 ARTIFACTS_DIR = MODEL_DIR / "artifacts"
@@ -111,8 +119,41 @@ MODEL_FILE = "model_scooter.joblib"
 INFO_FILE = "model_scooter.json"
 
 # Rows and columns of the result tables that go into the JSON file.
+# mean_pred and actual let the model page show that the forecasts are right
+# on average (mean_pred close to actual).
 REPORT_MODELS = ["hist_gradient_boosting", "logistic_regression", "baseline_evening"]
-REPORT_COLUMNS = ["model", "segment", "n", "brier", "bss_evening", "false_alarm"]
+REPORT_COLUMNS = [
+    "model",
+    "segment",
+    "n",
+    "brier",
+    "bss_constant",
+    "bss_evening",
+    "false_alarm",
+    "mean_pred",
+    "actual",
+]
+
+# Texts for the model page, so that nobody has to write them by hand.
+REPORT_NAME = "ScootCast scooter availability model"
+MODEL_LABELS = {
+    "hist_gradient_boosting": "HistGradientBoosting classifier",
+    "logistic_regression": "Logistic regression",
+}
+# The rest of the description sentence (Erik's wording); the model label from
+# MODEL_LABELS goes in front, so the sentence stays right if the other model wins.
+DESCRIPTION_TAIL = (
+    " that predicts at 22:00 the evening before whether at least one e-scooter"
+    " will be in a 200 m cell in St. Gallen at a given time tomorrow. Weather"
+    " was tested and left out because it did not improve the forecast."
+)
+# Display names of the segments in evaluate(). "commute" means the hours 7
+# and 8 (COMMUTE_HOURS), so 7:00 to 8:59.
+SEGMENT_LABELS = {
+    "workday": "Workdays",
+    "weekend": "Weekends",
+    "commute": "Workday commute (7:00 to 9:00)",
+}
 
 
 def make_models():
@@ -280,12 +321,18 @@ def _workday_brier(results, name):
     return float(row["brier"].iloc[0])
 
 
-def build_info(name, results_main, results_ablation, data):
+def build_info(name, results_main, results_ablation, data, per_day, rows):
     """Return the dict that is written to model_scooter.json.
 
     results_main: result table with MODEL_FEATURES (the chosen setup);
     results_ablation: the same with weather; data: all rows the final model
-    is trained on, which gives train_from and train_to.
+    is trained on, which gives train_from, train_to and n_cells;
+    per_day: the table from per_day_table(); rows: dict with the row counts
+    {"train", "test", "compared", "final_model"}.
+    "cells" lists the cells of the training table, i.e. the cells the model
+    knows (cells above the 10 % threshold, see model/model_decisions.md), and
+    n_cells is their number. model/predict.py builds on this list, so that
+    model and app use the same cells.
     """
     days = data["time"].dt.date
     train_from = days.min().isoformat()
@@ -294,6 +341,9 @@ def build_info(name, results_main, results_ablation, data):
         results_main, "baseline_evening"
     )
     return {
+        "name": REPORT_NAME,
+        "description": MODEL_LABELS[name] + DESCRIPTION_TAIL,
+        "segments": dict(SEGMENT_LABELS),
         "model": name,
         "target": TARGET,
         "features": list(MODEL_FEATURES),
@@ -308,9 +358,15 @@ def build_info(name, results_main, results_ablation, data):
             timespec="seconds"
         ),
         "random_state": RANDOM_STATE,
+        "rows": {key: int(value) for key, value in rows.items()},
+        "n_cells": int(data["cell_id"].nunique()),
+        # Sorted, so that every run writes the same order (stable git diff).
+        "cells": sorted(str(cell) for cell in data["cell_id"].unique()),
         "beats_baseline_evening": bool(beats),
         "metrics": _report(results_main),
         "ablation_with_weather": _report(results_ablation),
+        # Same trick as in _report(): to_json makes plain numbers and booleans.
+        "per_day": json.loads(per_day.to_json(orient="records")),
     }
 
 
@@ -348,7 +404,8 @@ def per_day_table(name, features, train, test):
 
     Optional check for the Q&A: if the model is better on every single day,
     its lead is not luck on a few days. The model is trained on train only,
-    like in run_experiment. Printed only, not written to the JSON.
+    like in run_experiment. Always printed; with --save it also goes into
+    the JSON as "per_day".
     """
     model = fit_model(name, features, train)
     rows = comparison_rows(test)
@@ -372,9 +429,35 @@ def per_day_table(name, features, train, test):
     return pd.DataFrame(table)
 
 
-def main():
-    """Evaluate on the split, then train the chosen model on all days and save it."""
-    data = limit_to_eval_end(load_training_table("scooter"))
+def parse_args(argv=None):
+    """Read the command-line options and return them as `args`.
+
+    argv=None means the real command line (sys.argv); tests pass a list such
+    as ["--save"] instead. --save uses action="store_true": False without the
+    option, True with it.
+    """
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--save",
+        action="store_true",
+        help="train the final model on all days up to EVAL_END and write it "
+        "to model/artifacts/ (without it, the script only evaluates)",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv=None):
+    """Evaluate on the split; with --save also train the final model and save it."""
+    args = parse_args(argv)
+
+    data = load_training_table("scooter")
+    # Print the data range before cutting, so an outdated table shows at once.
+    last_day = data["time"].dt.date.max()
+    print(f"data up to {last_day}")
+    if last_day > EVAL_END:
+        print(f"cut at EVAL_END {EVAL_END}")
+    data = limit_to_eval_end(data)
+
     train, test = split_by_day(data)
     print(f"train rows: {len(train):_}, test rows: {len(test):_} (up to {EVAL_END})")
 
@@ -394,9 +477,19 @@ def main():
     print(days.round(4).to_string(index=False))
     print(f"{name} better on {int(days['model_better'].sum())} of {len(days)} days")
 
+    if not args.save:
+        print("\nnot saved (run with --save to write model/artifacts/)")
+        return
+
     # Final model: same setup, but trained on all days up to EVAL_END.
     final = fit_model(name, MODEL_FEATURES, data)
-    info = build_info(name, results_main, results_ablation, data)
+    rows = {
+        "train": len(train),
+        "test": len(test),
+        "compared": len(comparison_rows(test)),
+        "final_model": len(data),
+    }
+    info = build_info(name, results_main, results_ablation, data, days, rows)
     model_path, info_path = save_model(final, info)
     size_mb = model_path.stat().st_size / 1_000_000
     print(f"\nsaved {model_path.name} ({size_mb:.2f} MB) and {info_path.name}")
