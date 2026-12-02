@@ -1,0 +1,132 @@
+"""Model page: how good is our forecast, compared with simple baselines?
+
+All numbers come from model_report() in model/predict.py, which reads the JSON
+file that model/train.py writes. Nothing is typed in by hand, so the page shows
+the final numbers automatically after the last training run.
+
+AI citation: this file was generated with Claude Code (model Claude Opus 5.5,
+Anthropic) on 2026-12-02 and reviewed by the project team.
+"""
+
+from datetime import date
+
+import pandas as pd
+import streamlit as st
+
+from components.heatmap import format_percent
+from model.predict import model_report
+
+# Page settings, must be the first Streamlit command (same as on the other pages)
+st.set_page_config(page_title='ScootCast', page_icon=':scooter:', layout='centered')
+
+# readable names for the methods in the report; unknown names are shown as they are
+METHOD_NAMES = {
+    'baseline_evening': 'Baseline: scooter there at 22:00 the evening before',
+    'logistic_regression': 'Logistic regression',
+    'hist_gradient_boosting': 'Gradient boosting',
+}
+
+
+def method_name(key, final_model):
+    """Return a readable name for a method key and mark the model the app uses."""
+    name = METHOD_NAMES.get(key, key)
+    if key == final_model:
+        name = name + ' (our model)'
+    return name
+
+
+def days_between(first, last):
+    """Return the number of days from first to last (both 'YYYY-MM-DD'), both included."""
+    return (date.fromisoformat(last) - date.fromisoformat(first)).days + 1
+
+
+report = model_report()
+
+st.title('How good is the forecast?')
+
+# The report only has the scores once model_report() reads the trained model's JSON
+if 'metrics' not in report:
+    st.info('The model report is not available yet.')
+else:
+    # --- what the model does, all numbers from the report ---
+    st.write(report['description'])
+    st.write(f'It covers **{report["n_cells"]}** cells of 200 m in St. Gallen and was trained on '
+             f'**{days_between(report["train_from"], report["train_to"])} days** of our own data '
+             f'({report["train_from"]} to {report["train_to"]}).')
+
+    # --- comparison table ---
+    st.header('Model against baselines', divider='rainbow')
+
+    # the report scores three groups of days separately; the user picks one
+    # EXTERNAL: st.radio (Streamlit docs)
+    segments = report['segments']               # e.g. {'workday': 'Workdays', ...}
+    labels = list(segments.values())
+    chosen_label = st.radio('Days', labels, horizontal=True, key='model_segment')
+    chosen_segment = list(segments.keys())[labels.index(chosen_label)]
+
+    # one row per method for the chosen days (pandas, as in Unit 8)
+    metrics = pd.DataFrame(report['metrics'])
+    rows = metrics[metrics['segment'] == chosen_segment].sort_values('brier')
+
+    table = pd.DataFrame({
+        'Method': [method_name(key, report['model']) for key in rows['model']],
+        'Brier score': rows['brier'].round(3),
+        'Brier skill score': [format_percent(skill) for skill in rows['bss_evening']],
+        'False alarm rate': [format_percent(rate) for rate in rows['false_alarm']],
+    })
+    # EXTERNAL: st.dataframe (Streamlit docs)
+    st.dataframe(table, hide_index=True)
+    st.caption(f'Tested on {rows["n"].iloc[0]:,} predictions from days the model never saw. '
+               'Brier skill score: how much better than the evening baseline (0% = just as good). '
+               'False alarm rate: share of all predictions that said 70% or more, '
+               'but no scooter was there.')
+
+    # --- bar chart of the Brier score ---
+    # EXTERNAL: st.bar_chart (Streamlit docs)
+    st.bar_chart(table, x='Method', y='Brier score', horizontal=True)
+    st.caption('Brier score per method. Lower is better.')
+
+    # how often the model beat the baseline, day by day
+    per_day = report.get('per_day', [])
+    if len(per_day) > 0:
+        better_days = 0
+        for day in per_day:
+            if day['model_better']:
+                better_days += 1
+        st.write(f'Day by day, our model was better than the evening baseline on '
+                 f'**{better_days} of {len(per_day)}** test days.')
+
+    # --- explanations in plain English ---
+    st.header('What the numbers mean', divider='gray')
+
+    st.subheader('What is a baseline?')
+    st.write('A baseline is a very simple way of forecasting that needs no machine learning. '
+             'A model is only useful if it does better than the baseline. '
+             'Otherwise the simple rule would be enough.')
+
+    st.subheader('Why is "scooter there at 22:00 the evening before" the bar to beat?')
+    st.write('Our model makes its forecast at 22:00 the evening before. The simplest guess at that '
+             'moment is: if a scooter stands in the cell now, one will still be there tomorrow. '
+             'Scooters often stay parked overnight, so this guess is already quite good. '
+             'Our model has to beat it to be worth using.')
+
+    st.subheader('What does the Brier score measure?')
+    st.write('For every prediction we take the difference between the predicted chance and what '
+             'really happened (1 = a scooter was there, 0 = none), square it and take the average. '
+             'A perfect forecast scores 0. Saying 90% when no scooter came is punished much more '
+             'than saying 60%.')
+
+    st.subheader('Why do we split by days instead of randomly?')
+    st.write(f'We train on the days before {report["eval_split_date"]} and test on the days after. '
+             'A random split would put almost identical rows, for example 07:30 and 07:40 of the '
+             'same morning, into both training and test data. The model would then look much '
+             'better than it really is on a new day.')
+
+    # --- honest limits ---
+    st.header('Limitations', divider='gray')
+    st.write(f'- Only about **{days_between(report["train_from"], report["train_to"]) // 7} weeks** of data.\n'
+             '- Only a few weekend days, so weekend forecasts are less reliable.\n'
+             '- The scooter fleet in St. Gallen has been shrinking since 23 November 2026.\n'
+             '- The e-bikes were removed at the end of November, so we only forecast scooters.\n'
+             '- The cell at the HSG is probably a collection point where the operator gathers '
+             'scooters, which makes it hard to forecast.')
