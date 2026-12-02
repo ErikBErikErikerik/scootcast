@@ -4,7 +4,9 @@ The tests build a tiny baseline artifact in a temporary directory and point
 model.predict at it, so they do not depend on the current state of data/.
 
 AI citation: this file was generated with Claude Code (model Claude Opus 4.7,
-Anthropic) on 2026-11-27 and reviewed by the project team.
+Anthropic) on 2026-11-27 and reviewed by the project team. The model report
+tests were adapted to model_scooter.json with Claude Code (model Claude Opus 5.5,
+Anthropic) on 2026-12-02.
 """
 
 import json
@@ -46,25 +48,23 @@ class PredictTests(unittest.TestCase):
             ],
             columns=["cell_id", "vehicle", "is_weekend", "hour", "probability"],
         ).to_csv(artifacts / "baseline.csv", index=False)
-        (artifacts / "metadata.json").write_text(json.dumps({
-            "name": "Test baseline",
+        # A minimal stand-in for the report that model/train.py --save writes.
+        (artifacts / "model_scooter.json").write_text(json.dumps({
+            "name": "Test model",
             "description": "unit test fixture",
-            "built_at": "2026-11-27T00:00:00+00:00",
-            "n_snapshots": 100,
             "n_cells": 2,
-            "data_from": "2026-11-02T00:00:00+01:00",
-            "data_to": "2026-11-27T00:00:00+01:00",
+            "cells": [BAHNHOF_CELL, HSG_CELL],
         }))
 
         self._orig_baseline = predict.BASELINE_FILE
-        self._orig_metadata = predict.METADATA_FILE
+        self._orig_report = predict.REPORT_FILE
         predict.BASELINE_FILE = artifacts / "baseline.csv"
-        predict.METADATA_FILE = artifacts / "metadata.json"
+        predict.REPORT_FILE = artifacts / "model_scooter.json"
         predict._reset_cache()
 
     def tearDown(self):
         predict.BASELINE_FILE = self._orig_baseline
-        predict.METADATA_FILE = self._orig_metadata
+        predict.REPORT_FILE = self._orig_report
         predict._reset_cache()
         shutil.rmtree(self.tempdir)
 
@@ -126,6 +126,17 @@ class PredictTests(unittest.TestCase):
         self.assertIn("name", report)
         self.assertIn("description", report)
         self.assertEqual(report["n_cells"], 2)
+
+    def test_model_report_cell_count_matches_cell_list(self):
+        report = predict.model_report()
+        self.assertEqual(report["n_cells"], len(report["cells"]))
+
+    def test_model_report_explains_missing_file(self):
+        predict.REPORT_FILE = self.tempdir / "artifacts" / "missing.json"
+        predict._reset_cache()
+        with self.assertRaises(FileNotFoundError) as context:
+            predict.model_report()
+        self.assertIn("python3 model/train.py --save", str(context.exception))
 
 
 if __name__ == "__main__":

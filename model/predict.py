@@ -11,8 +11,13 @@ every cell that ever held a vehicle, the share of past snapshots in which it
 held at least one rentable vehicle, grouped by vehicle type, workday/weekend
 and hour of day.
 
+model_report() instead reads the report of the trained scooter model,
+model/artifacts/model_scooter.json, which model/train.py --save writes.
+
 AI citation: this file was generated with Claude Code (model Claude Opus 4.7,
-Anthropic) on 2026-11-27 and reviewed by the project team.
+Anthropic) on 2026-11-27 and reviewed by the project team. model_report() was
+switched to the trained model's report with Claude Code (model Claude Opus 5.5,
+Anthropic) on 2026-12-02.
 """
 
 import json
@@ -26,7 +31,7 @@ MODEL_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = MODEL_DIR.parent
 ARTIFACTS_DIR = MODEL_DIR / "artifacts"
 BASELINE_FILE = ARTIFACTS_DIR / "baseline.csv"
-METADATA_FILE = ARTIFACTS_DIR / "metadata.json"
+REPORT_FILE = ARTIFACTS_DIR / "model_scooter.json"
 LOCAL_TIME = ZoneInfo("Europe/Zurich")
 VEHICLE_TYPES = ("scooter", "bike")
 
@@ -43,12 +48,21 @@ def _load_baseline():
     return _cache["baseline"]
 
 
-def _load_metadata():
-    """Return the metadata dict, loading it from disk on first use."""
-    if "metadata" not in _cache:
-        with open(METADATA_FILE) as file:
-            _cache["metadata"] = json.load(file)
-    return _cache["metadata"]
+def _load_report():
+    """Return the trained model's report dict, loading it from disk on first use.
+
+    Raises FileNotFoundError with a hint on how to create the file if
+    model_scooter.json does not exist yet.
+    """
+    if "report" not in _cache:
+        if not REPORT_FILE.exists():
+            raise FileNotFoundError(
+                f"Model report not found: {REPORT_FILE}. "
+                "Train and save the model first with: python3 model/train.py --save"
+            )
+        with open(REPORT_FILE) as file:
+            _cache["report"] = json.load(file)
+    return _cache["report"]
 
 
 def _reset_cache():
@@ -125,8 +139,22 @@ def predict_grid(when, vehicle="scooter"):
 
 
 def model_report():
-    """Return a dict with the model's name, description and build info.
+    """Return the report of the trained scooter model as a dict.
 
-    Used by the Streamlit model page, so callers may add new keys freely.
+    The content is read from model/artifacts/model_scooter.json, so all
+    numbers come from the last run of python3 model/train.py --save, not from
+    the placeholder baseline that predict_cell() and predict_grid() still use.
+    Keys include, among others:
+
+    name, description       title and one-paragraph summary of the model
+    n_cells, cells          number of 200-m cells the model covers, and their ids
+    segments                how the evaluation is split into segments
+    rows                    row counts of the training and evaluation sets
+    metrics                 scores of the model and the baselines per segment
+    per_day                 scores per evaluation day
+    ablation_with_weather   the same scores for the variant with weather features
+
+    Used by the Streamlit model page; train.py may add new keys freely.
+    Raises FileNotFoundError if the model has not been saved yet.
     """
-    return dict(_load_metadata())
+    return dict(_load_report())
