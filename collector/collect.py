@@ -12,7 +12,8 @@ Data source: Swiss Federal Office of Energy (BFE), sharedmobility.ch (GBFS feed,
 and its map API as a fallback for St. Gallen when the feed fails).
 
 AI citation: this file was generated with Claude Code (model Claude Opus 5.5,
-Anthropic) on 2026-11-02 and reviewed by the project team.
+Anthropic) on 2026-11-02 and reviewed by the project team. The docstring of main()
+was added with Claude Code (model Claude Opus 5.5, Anthropic) on 2026-12-02.
 """
 
 import csv
@@ -234,6 +235,11 @@ def load_bikes():
 
 
 def main():
+    """Download the current vehicles and append one snapshot per city to data/.
+
+    Returns the exit code: 1 if a city had no vehicles in the feed (so the
+    GitHub Actions run fails and the outage is noticed), otherwise 0.
+    """
     bikes, updated, cities = load_bikes()
 
     any_city_empty = False

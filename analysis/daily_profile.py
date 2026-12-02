@@ -8,7 +8,8 @@ Usage:
     python3 analysis/daily_profile.py zurich
 
 AI citation: this file was generated with Claude Code (model Claude Opus 5.5,
-Anthropic) on 2026-11-26 and reviewed by the project team.
+Anthropic) on 2026-11-26 and reviewed by the project team. The docstring of main()
+was added with Claude Code (model Claude Opus 5.5, Anthropic) on 2026-12-02.
 """
 
 import argparse
@@ -49,6 +50,11 @@ def hourly_counts(city, vehicle=None):
 
 
 def main():
+    """Print the mean vehicle count per hour for each place, split into workdays and weekends.
+
+    Reads the city and the optional vehicle type from the command line.
+    Only prints and returns None.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("city", choices=sorted(PLACES))
     parser.add_argument("--vehicle", help='only count this vehicle type, e.g. "scooter"')
