@@ -15,13 +15,17 @@ in Swiss local time and with known outages removed) and writes two small
 files to model/artifacts/:
   - baseline.csv      one row per (cell, vehicle, is_weekend, hour) with hits
   - metadata.json     name, description, build time and data coverage
+                      (no longer read by model_report(), which serves
+                      model_scooter.json from model/train.py since 2026-12-02)
 
 Only cells that were ever seen in the data are kept, which keeps the artifact
 small; predict.py returns 0 for unknown cells. Rentable vehicles are counted
 per snapshot, which matches the "at least one vehicle" question the app asks.
 
 AI citation: this file was generated with Claude Code (model Claude Opus 4.7,
-Anthropic) on 2026-11-27 and reviewed by the project team.
+Anthropic) on 2026-11-27 and reviewed by the project team. The comments on
+metadata.json were updated with Claude Code (model Claude Opus 5.5, Anthropic)
+on 2026-12-02.
 """
 
 import csv
@@ -128,7 +132,10 @@ def write_baseline(hits, snapshots_per_segment, path):
 
 
 def write_metadata(meta, path):
-    """Write the metadata.json that model_report() serves."""
+    """Write metadata.json with the baseline's name, description and coverage.
+
+    model_report() no longer reads this file; it serves model_scooter.json.
+    """
     report = {
         "name": "Historical frequency baseline",
         "description": (

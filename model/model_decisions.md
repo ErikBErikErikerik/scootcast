@@ -214,3 +214,32 @@ ehrlich messen, deshalb stehen in `model/artifacts/model_scooter.json`
 die Split-Zahlen. `scikit-learn` ist in `requirements.txt` auf 1.9.0
 festgelegt, weil eine joblib-Datei sich oft nur mit derselben Version
 laden lässt.
+
+## Features in the app
+
+*Ergänzt am 02.12.2026 mit Claude Code (Claude Opus 5.5).*
+
+`model/predict.py` berechnet die 15 Features in der App so wie im Training:
+Zeit mit `add_time_features()` (inklusive Minute), Lage mit
+`add_coordinates()`, die Raten aus `model/artifacts/cell_state.csv`. Diese
+Datei schreibt `model/build_cell_state.py`. Sie enthält pro Zelle, Stunde
+und Tagesart genau die Werte, die das Training für den Tag nach dem letzten
+gespeicherten Tag berechnet hätte. `predict.py` liest `data/` nie.
+
+**Ersatzregel für die Evening-Features:** Im Training kommen
+`evening_count_cell`, `evening_count_nearby` und `evening_fleet` aus dem
+letzten Schnappschuss des Vortags zwischen 18:00 und 22:00. Die App hat
+diesen Schnappschuss nicht und nimmt stattdessen den **aktuellen
+Live-Stand** von sharedmobility.ch (höchstens alle 10 Minuten abgefragt).
+Ehrliche Einschränkung: Wer tagsüber für morgen fragt, bekommt den Stand von
+jetzt statt des Stands um 22:00. Um 22:00 selbst stimmt die App mit dem
+Training überein; je weiter weg die Abfrage davon liegt, desto ungenauer
+kann die Vorhersage werden, weil die Flotte über den Tag wandert.
+
+Fällt die Live-API aus, sind die drei Evening-Features NaN. Das Modell
+liefert trotzdem eine Vorhersage, weil HistGradientBoosting NaN direkt
+verarbeitet. Diese Vorhersage ist aber weniger verlässlich: Im Training
+war das nur am ersten Sammeltag (02.11.2026, kein Vorabend gespeichert)
+der Fall, also bei 0,24 % der Zeilen. Das Modell hat den Fall damit kaum
+gesehen. Wenn `cell_state.csv` für eine Kombination aus Zelle,
+Stunde und Tagesart keinen Wert hat, sind auch die Raten NaN.
