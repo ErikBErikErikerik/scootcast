@@ -1,7 +1,7 @@
 """draws the predicted chance of finding a scooter as coloured squares on the map
 
 Every square is one 200 m grid cell. The same three colours are used on every page
-red = low (under 30%), orange = medium (30-70%), green = high (70% and more).
+red = low (under 30%), orange = medium (30-70%), blue = high (70% and more).
 
 AI citation: this file was generated with Claude (model Claude Opus 5.5,
 Anthropic) on 2026-12-01 and reviewed by the project team.
@@ -17,32 +17,41 @@ ST_GALLEN = (47.4245, 9.3767)
 # size of one grid cell in meters (same as CELL_SIZE_M in collector/collect.py)
 CELL_SIZE_M = 200
 
-# Colours as [red, green, blue, transparency]
-COLOR_LOW = [215, 48, 39, 160]
-COLOR_MEDIUM = [253, 174, 97, 180]
-COLOR_HIGH = [26, 152, 80, 200]
+# limits between the three levels. they are defined only here: every page
+# (including describe_chance on the forecast page) imports them from this file
+THRESHOLD_MEDIUM = 0.3
+THRESHOLD_HIGH = 0.7
 
-LEGEND = ':red_circle: Low (under 30%)   :large_orange_circle: Medium (30-70%)   :large_green_circle: High (70% and more)'
+# colours as [red, green, blue, transparency]
+# High is blue, not green. red and green are hard to tell apart for colour-blind people.
+COLOR_LOW = [215, 48, 39, 160]       # red
+COLOR_MEDIUM = [253, 174, 97, 180]   # orange
+COLOR_HIGH = [44, 123, 182, 200]     # blue
+
+# the legend is built from the limits above, so it always matches the colours
+LEGEND = (f'🔴 Low (under {THRESHOLD_MEDIUM:.0%})   '
+          f'🟠 Medium ({THRESHOLD_MEDIUM:.0%}-{THRESHOLD_HIGH:.0%})   '
+          f'🔵 High ({THRESHOLD_HIGH:.0%} and more).   '
+          f'Cells where no scooter has been seen at this time are not shown.')
 
 
 def probability_to_color(probability):
-    """Return the colour for a probability between 0 and 1."""
-    if probability >= 0.7:
+    """return the colour for probability between 0 and 1."""
+    if probability >= THRESHOLD_HIGH:
         return COLOR_HIGH
-    elif probability >= 0.3:
+    elif probability >= THRESHOLD_MEDIUM:
         return COLOR_MEDIUM
     else:
         return COLOR_LOW
 
-
 def format_percent(probability):
-    """Return a probability as a percent string without decimals, e.g. 0.78 -> '78%'."""
+    """return probability as a percent string without decimals e.g. 0.78 -> '78%'."""
     return f'{probability:.0%}'
 
 def cell_corners(lat, lon):
-    """Return the 4 corners [lon, lat] of the 200 m square around a cell centre."""
-    # Half a cell (100 m) converted to degrees. One degree of latitude is about
-    # 111,320 m; one degree of longitude is shorter, by the factor cos(latitude).
+    """return the 4 corners (lon, lat) of the 200m square around a cell centre"""
+    # half a cell (100m) converted to degrees. one degree of latitude is about 111,320m
+    # one degree of longitude is shorter, by the factor cos(latitude)
     half_lat = (CELL_SIZE_M / 2) / 111_320
     half_lon = (CELL_SIZE_M / 2) / (111_320 * math.cos(math.radians(lat)))
     return [
@@ -53,21 +62,21 @@ def cell_corners(lat, lon):
     ]
 
 def show_heatmap(grid, center=ST_GALLEN, zoom=13):
-    """Show a prediction grid on a map.
+    """show a prediction grid on the map
 
-    grid: DataFrame with the columns lat, lon and probability (from predict_grid).
-    Cells with probability 0 had no scooter at this time in our data and are left out.
+    grid = DataFrame with the columns lat, lon and probability (from predict_grid)
+    cells with probability 0 had no scooter at this time in our data and are left out
     """
-    # Work on a copy, so the cached DataFrame from predict_grid is not changed
+    # work on a copy, so the cached DataFrame from predict_grid is not changed
     cells = grid[grid['probability'] > 0].copy()
     cells['color'] = cells['probability'].apply(probability_to_color)
     cells['chance'] = cells['probability'].apply(format_percent)
 
-    # One square per cell: list of its 4 corners
+    # one square per cell, list of its 4 corners
     cells['square'] = [cell_corners(lat, lon) for lat, lon in zip(cells['lat'], cells['lon'])]
 
-    # EXTERNAL: pydeck (deck.gl for Python) and st.pydeck_chart (Streamlit docs).
-    # One 200 m square per cell, coloured by the probability.
+    # EXTERNAL: pydeck (deck.gl for Python) and st.pydeck_chart (Streamlit docs)
+    # one 200m square per cell, coloured by the probability
     layer = pdk.Layer(
         'PolygonLayer',
         data=cells,
