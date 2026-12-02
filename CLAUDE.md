@@ -20,7 +20,10 @@ Streamlit-App für die FCS-Gruppenarbeit an der HSG (5 Personen). Sie sagt vorau
 | `collector/` | Scraper, der alle 5 Minuten über GitHub Actions läuft, und `check_gaps.py` |
 | `data/` | gesammelte Schnappschüsse, eine CSV pro Stadt und UTC-Tag |
 | `analysis/` | Daten laden (`load_data.py`), Orte (`places.py`), Tagesprofile (`daily_profile.py`), Störungsliste (`outages.csv`) |
-| `app.py`, `components/`, `services/`, `models/` | Streamlit-App |
+| `app.py`, `services/` | Streamlit-App: Startseite und Hilfsfunktionen (Live-Daten, Adresssuche, Prognose, Umverteilung) |
+| `pages/` | weitere Seiten der App: Forecast, Model, Operator |
+| `components/` | wiederverwendbare Bausteine der App (Karte, Heatmap, Zeitauswahl, Filter) |
+| `model/` | Trainingstabelle (`build_dataset.py`), Training (`train.py`), `predict.py` als Schnittstelle zur App, gespeichertes Modell in `artifacts/` |
 | `tests/` | Tests mit `unittest` |
 | `.claude/` | gemeinsame Claude-Code-Einstellungen, Hook und Skills |
 
@@ -40,7 +43,7 @@ streamlit run app.py
 - Eine fehlende Zelle heisst 0 Fahrzeuge, wenn der Zeitpunkt selbst gespeichert ist.
 - St. Gallen alle 10 Minuten mit Anbieter und Fahrzeugtyp, Zürich alle 30 Minuten nur pro Zelle (`all`).
 - Für Analysen und Training immer `analysis/load_data.py` verwenden, damit Störungen herausgefiltert sind.
-- Erkenntnisse bisher: starkes Pendlermuster an Werktagen, keines am Wochenende, HSG schwer vorhersagbar, Flotte in St. Gallen schrumpft. Das Modell braucht Uhrzeit, Werktag oder Wochenende, Zelle und die aktuelle Flottengrösse.
+- Erkenntnisse bisher: starkes Pendlermuster an Werktagen, keines am Wochenende, HSG schwer vorhersagbar, Flotte in St. Gallen schrumpft. Das Modell braucht Uhrzeit, Werktag oder Wochenende, Zelle und die aktuelle Flottengrösse. Das HistGradientBoosting-Modell schlägt die Vorabend-Baseline an allen Test-Werktagen, Wetter hilft nicht.
 
 ## Zusammenarbeit
 

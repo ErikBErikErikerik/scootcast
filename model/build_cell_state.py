@@ -71,7 +71,7 @@ def daily_rates(table):
         avail_nearby_day=("available_nearby", "mean"),
     )
     # Same weekday-type rule as in add_rate_features(): Saturday and Sunday.
-    daily["is_weekend"] = (daily["date"].dt.weekday >= 5).astype("int8")
+    daily["is_weekend"] = (daily["date"].dt.dayofweek >= 5).astype("int8")
     return daily
 
 

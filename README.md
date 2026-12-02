@@ -49,6 +49,29 @@ python3 -m unittest discover tests
 python3 analysis/daily_profile.py st_gallen --vehicle scooter
 ```
 
+## Model
+
+ScootCast predicts the probability (0 to 1) that at least one rentable e-scooter stands in a 200 m cell in St. Gallen at a chosen time. The model is a HistGradientBoosting classifier (scikit-learn) with 15 features. Weather was tested and left out because it did not improve the forecast.
+
+The app gets the model through `model/predict.py` (`predict_cell()`, `predict_grid()`, `model_report()`) and computes the features the same way as the training:
+
+- **Time**: hour, minute of the day, weekday, workday or weekend, lecture period.
+- **Cell position**: latitude and longitude of the cell center.
+- **History per cell**: how often the cell and its 3x3 area had a scooter at this hour on past workdays or weekends, read from `model/artifacts/cell_state.csv`.
+- **Fleet state**: in training, the scooters in the cell, in its 3x3 area and in all of St. Gallen at 22:00 the evening before. The app uses the current live state from sharedmobility.ch instead. If the live feed fails, these three features are left empty and the model still answers.
+
+To retrain, run these three commands in this order (the first one needs the collected data in `data/` and takes a few minutes):
+
+```bash
+python3 model/build_dataset.py --vehicle scooter
+python3 model/train.py --save
+python3 model/build_cell_state.py
+```
+
+The scores of the model and the baselines are shown on the Model page of the app and stored in `model/artifacts/model_scooter.json`; they are not repeated here, so they only live in one place. The reasoning behind each decision is in `model/model_decisions.md`.
+
+Limits: the model only covers e-scooters, and only the cells in which scooters stood in at least 10 % of the snapshots (`n_cells` in `model_scooter.json`); every other cell gets 0. Because the app uses the live state instead of the state at 22:00, a forecast for tomorrow asked during the day can be less accurate than the scores suggest.
+
 ## Working with Claude Code
 
 Open the folder in Claude Code. `CLAUDE.md` contains the project rules, `.claude/settings.json` the shared permissions and a hook that reminds about the AI citation. Three commands are available:
@@ -66,6 +89,8 @@ The bot commits new data continuously. Always run `git pull --rebase` before pus
 ## Sources
 
 - Vehicle data: Swiss Federal Office of Energy (SFOE), [sharedmobility.ch](https://sharedmobility.ch/gbfs.json), via opendata.swiss
+- Address search: [Nominatim](https://nominatim.openstreetmap.org), © OpenStreetMap contributors, data under the [Open Database License (ODbL)](https://www.openstreetmap.org/copyright)
+- Weather data for the ablation in `model/train.py`: [Open-Meteo](https://open-meteo.com), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 
 ## Use of AI
 

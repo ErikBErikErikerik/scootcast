@@ -20,7 +20,9 @@ Usage:
     python3 model/build_dataset.py [--vehicle scooter|bike] [--threshold 0.10]
 
 AI citation: this file was generated with Claude Code (model Claude Opus 4.7,
-Anthropic) on 2026-11-27 and reviewed by the project team.
+Anthropic) on 2026-11-27 and reviewed by the project team. .dt.weekday was
+replaced by .dt.dayofweek with Claude Code (model Claude Opus 5.5, Anthropic)
+on 2026-12-02.
 """
 
 import argparse
@@ -210,7 +212,7 @@ def add_time_features(base):
     """
     base["hour"] = base["time"].dt.hour.astype("int16")
     base["minute_of_day"] = (base["time"].dt.hour * 60 + base["time"].dt.minute).astype("int16")
-    base["weekday"] = base["time"].dt.weekday.astype("int8")
+    base["weekday"] = base["time"].dt.dayofweek.astype("int8")
     base["is_weekend"] = (base["weekday"] >= 5).astype("int8")
     local_dates = base["time"].dt.date
     in_break = (local_dates >= LECTURE_FREE_START) & (local_dates <= LECTURE_FREE_END)
@@ -250,7 +252,7 @@ def add_rate_features(base):
             avail_nearby_day=("available_nearby", "mean"),
         )
     )
-    daily["is_weekend"] = (daily["date"].dt.weekday >= 5).astype("int8")
+    daily["is_weekend"] = (daily["date"].dt.dayofweek >= 5).astype("int8")
     daily = daily.sort_values(["cell_id", "hour", "is_weekend", "date"]).reset_index(drop=True)
     grp = daily.groupby(["cell_id", "hour", "is_weekend"], sort=False)
 
