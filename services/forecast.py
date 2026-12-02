@@ -5,25 +5,44 @@ a DataFrame with one row per 200 m cell and the columns
 cell_id, lat, lon and probability.
 
 AI citation: this file was generated with Claude Code (model Claude Opus 5.5,
-Anthropic) on 2026-12-01 and reviewed by the project team.
+Anthropic) on 2026-12-01 and 2026-12-02 and reviewed by the project team.
 """
 
 import math
+import sys
+from pathlib import Path
 
-# cell_id(lat, lon) turns a position into the ID of its 200 m cell.
-# It comes from collector/collect.py; model/predict.py already imports it,
-# so we take it from there instead of changing anything in collector/.
-from model.predict import cell_id
+# the limits between low / medium / high are defined only once, in components/heatmap.py,
+# so the words on the Forecast page always match the colours on the map
+from components.heatmap import THRESHOLD_HIGH, THRESHOLD_MEDIUM
+
+# collector/ has no __init__.py, so Python cannot import from it directly.
+# We add the folder to Python's search path, the same way model/predict.py does.
+COLLECTOR_DIR = Path(__file__).resolve().parent.parent / 'collector'
+sys.path.insert(0, str(COLLECTOR_DIR))
+
+# cell_id(lat, lon) turns a position into the ID of its 200 m cell,
+# CITIES holds the area in which the bot counts the scooters.
+from collect import CITIES, cell_id  # noqa: E402
+
+# our St. Gallen area as (south, north, west, east), taken from collect.py, not copied
+SOUTH, NORTH, WEST, EAST = CITIES['st_gallen']['box']
 
 # meters per degree of latitude (same value as in collector/collect.py)
 METERS_PER_DEGREE = 111_320
 
 
+def in_area(lat, lon):
+    """Return True if the position lies inside the area where our bot counts scooters."""
+    return SOUTH <= lat <= NORTH and WEST <= lon <= EAST
+
+
 def find_cell(grid, lat, lon):
     """Return the probability of the cell that contains (lat, lon), or None.
 
-    None means the position lies in none of the grid's cells, i.e. outside
-    our St. Gallen area. This is different from a probability of 0.
+    None means the grid has no row for this cell: no scooter has ever been
+    seen there. The page decides with in_area() whether that means
+    "outside our area" or "inside, but scooters are rarely parked here".
     """
     cell = cell_id(lat, lon)
     rows = grid[grid['cell_id'] == cell]
@@ -62,9 +81,9 @@ def best_nearby_cell(grid, lat, lon, radius_m=300):
 
 def describe_chance(probability):
     """Return a short verdict in words, with the same limits as the heatmap colours."""
-    if probability >= 0.7:
+    if probability >= THRESHOLD_HIGH:
         return 'Good chance'
-    elif probability >= 0.3:
+    elif probability >= THRESHOLD_MEDIUM:
         return 'Uncertain, have a plan B'
     else:
         return 'Unlikely'
