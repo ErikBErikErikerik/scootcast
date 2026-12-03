@@ -4,7 +4,8 @@ The tests use small hand-built DataFrames, so they need neither the network,
 Streamlit nor the model artifacts.
 
 AI citation: this file was generated with Claude Code (model Claude Opus 5.5,
-Anthropic) on 2026-12-01 and reviewed by Johannes.
+Anthropic) on 2026-12-01 and reviewed by Johannes. The distance tests were
+added with Claude Code (model Claude Opus 5.5) on 2026-12-03.
 """
 
 import sys
@@ -15,7 +16,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from services.rebalancing import plan_moves, relevance  # noqa: E402
+from services.rebalancing import distance_m, plan_moves, relevance  # noqa: E402
 
 
 def make_grid(probabilities):
@@ -97,6 +98,29 @@ class PlanMovesTest(unittest.TestCase):
         self.assertAlmostEqual(summary["expected_filled_cells"], 0.8 + 0.5)
         self.assertAlmostEqual(summary["expected_benefit_total"], 16)
         self.assertAlmostEqual(summary["net_benefit"], 10)
+
+    def test_min_distance_skips_close_cells(self):
+        """With a minimum distance, a neighbour of a chosen cell is skipped."""
+        grid = pd.DataFrame({
+            "cell_id": ["best", "neighbour", "far"],
+            # neighbour is about 200 m north of best, far about 600 m north.
+            "lat": [47.4200, 47.4218, 47.4254],
+            "lon": [9.3700, 9.3700, 9.3700],
+            "probability": [0.0, 0.1, 0.2],
+        })
+        rel = make_relevance({"best": 1.0, "neighbour": 1.0, "far": 1.0})
+        plan, summary = plan_moves(grid, rel, n_scooters=2, cost_per_move=1,
+                                   value_per_filled_cell=50, min_distance_m=400)
+        self.assertEqual(list(plan["cell_id"]), ["best", "far"])
+        self.assertEqual(summary["n_moves"], 2)
+        # Without the limit the two closest cells are chosen.
+        plan, _ = plan_moves(grid, rel, n_scooters=2, cost_per_move=1,
+                             value_per_filled_cell=50)
+        self.assertEqual(list(plan["cell_id"]), ["best", "neighbour"])
+
+    def test_distance_m(self):
+        """distance_m returns about 111 km for one degree of latitude."""
+        self.assertAlmostEqual(distance_m(47.0, 9.0, 48.0, 9.0) / 1000, 111.2, places=1)
 
     def test_plan_columns(self):
         """The plan has exactly the documented columns."""
