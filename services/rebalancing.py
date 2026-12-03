@@ -14,10 +14,17 @@ not a real cost model of the operator (Dott):
    (need * value_per_filled_cell) is larger than the cost of moving it.
 
 AI citation: this file was generated with Claude Code (model Claude Opus 5.5,
-Anthropic) on 2026-12-01 and reviewed by Johannes.
+Anthropic) on 2026-12-01 and reviewed by Johannes. The minimum distance
+between chosen cells was added with Claude Code (model Claude Opus 5.5) on
+2026-12-03.
 """
 
+import math
+
 import pandas as pd
+
+# Mean earth radius in metres, used for distances between cell centres.
+EARTH_RADIUS_M = 6_371_000
 
 # Columns of the DataFrame returned by plan_moves, in this order.
 PLAN_COLUMNS = [
@@ -46,6 +53,33 @@ def relevance(grids):
     stacked = pd.concat([grid[["cell_id", "probability"]] for grid in grids])
     result = stacked.groupby("cell_id", as_index=False)["probability"].mean()
     return result.rename(columns={"probability": "relevance"})
+
+
+def distance_m(lat1, lon1, lat2, lon2):
+    """Return the distance in metres between two points (haversine formula)."""
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    d_phi = phi2 - phi1
+    d_lambda = math.radians(lon2 - lon1)
+    a = (math.sin(d_phi / 2) ** 2
+         + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2) ** 2)
+    return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(a))
+
+
+def _spread_out(cells, n_max, min_distance_m):
+    """Pick up to n_max cells in the given order, skipping cells too close to a pick.
+
+    cells must already be sorted by priority. Greedy: a cell is taken if it
+    is at least min_distance_m away from every cell taken before it.
+    """
+    picked = []
+    for row in cells.itertuples():
+        if len(picked) >= n_max:
+            break
+        # 1 m tolerance: grid centres two cells apart are 400 m up to rounding.
+        if all(distance_m(row.lat, row.lon, other.lat, other.lon) >= min_distance_m - 1
+               for other in picked):
+            picked.append(row)
+    return cells.loc[[row.Index for row in picked]]
 
 
 def _empty_summary():
@@ -81,7 +115,8 @@ def score_cells(grid_at_time, relevance_df, value_per_filled_cell):
     return cells[PLAN_COLUMNS].reset_index(drop=True)
 
 
-def plan_moves(grid_at_time, relevance_df, n_scooters, cost_per_move, value_per_filled_cell):
+def plan_moves(grid_at_time, relevance_df, n_scooters, cost_per_move, value_per_filled_cell,
+               min_distance_m=0):
     """Choose the cells where moving one scooter overnight pays off most.
 
     grid_at_time:          predict_grid result for the chosen time tomorrow.
@@ -89,10 +124,14 @@ def plan_moves(grid_at_time, relevance_df, n_scooters, cost_per_move, value_per_
     n_scooters:            how many scooters the operator can move overnight.
     cost_per_move:         cost in CHF of moving one scooter.
     value_per_filled_cell: value in CHF of a cell that is not empty.
+    min_distance_m:        minimum distance in metres between two chosen cells
+                           (0 = no limit). Spreads the scooters over the city.
 
     Rules: cells are ranked by need (high first), at most n_scooters cells are
     chosen with one scooter each, and only cells whose expected benefit is
-    larger than cost_per_move qualify.
+    larger than cost_per_move qualify. With min_distance_m, a cell is skipped
+    if it lies closer than that to a cell with higher need that was already
+    chosen, and the next qualifying cell takes its place.
 
     Returns (plan, summary):
     plan    -- DataFrame of the chosen cells with the columns cell_id, lat,
@@ -105,7 +144,11 @@ def plan_moves(grid_at_time, relevance_df, n_scooters, cost_per_move, value_per_
     """
     cells = score_cells(grid_at_time, relevance_df, value_per_filled_cell)
     worth_it = cells[cells["expected_benefit"] > cost_per_move]
-    plan = worth_it.head(max(int(n_scooters), 0)).reset_index(drop=True)
+    n_max = max(int(n_scooters), 0)
+    if min_distance_m > 0:
+        plan = _spread_out(worth_it, n_max, min_distance_m).reset_index(drop=True)
+    else:
+        plan = worth_it.head(n_max).reset_index(drop=True)
 
     if plan.empty:
         return plan, _empty_summary()

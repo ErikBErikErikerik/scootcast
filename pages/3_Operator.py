@@ -25,6 +25,9 @@ import streamlit as st
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_DIR))
 
+from components.heatmap import (  # noqa: E402
+    LEGEND, ST_GALLEN, cell_corners, probability_to_color,
+)
 from model.predict import predict_grid  # noqa: E402
 from services.rebalancing import plan_moves, relevance, score_cells  # noqa: E402
 
@@ -34,16 +37,17 @@ FLEET_CHART = PROJECT_DIR / "analysis" / "output" / "fleet_over_time.png"
 # Hours used for the "usual level" of a cell: hourly from 06:00 to 22:00.
 RELEVANCE_HOURS = range(6, 23)
 
-# Map view centred on St. Gallen.
-ST_GALLEN_VIEW = pdk.ViewState(latitude=47.4245, longitude=9.3767, zoom=12.3)
+# Map view centred on St. Gallen, same centre and zoom as the Home heatmap.
+ST_GALLEN_VIEW = pdk.ViewState(latitude=ST_GALLEN[0], longitude=ST_GALLEN[1], zoom=13)
 
-# Colour scale for the chance that a scooter is there (RGB):
-# low chance = light red, high chance = strong blue.
-LOW_COLOR = (252, 174, 145)
-HIGH_COLOR = (8, 81, 156)
-# Suggested cells: orange fill with a dark outline, drawn larger on top.
-SUGGESTED_FILL = [255, 140, 0, 230]
-SUGGESTED_LINE = [40, 40, 40, 255]
+# Suggested target cells are at least this far apart, so one move does not
+# just fill the neighbour of another suggested cell (two cells apart = 400 m).
+MIN_DISTANCE_M = 400
+
+# Suggested cells keep their usual colour (from components/heatmap.py) and get
+# a thick black outline. Orange is not used, because it means "medium" on Home.
+SUGGESTED_OUTLINE = [0, 0, 0, 255]
+SUGGESTED_OUTLINE_PX = 4
 
 
 def time_options():
@@ -57,9 +61,11 @@ def tomorrow():
     return (datetime.now(LOCAL_TIME) + timedelta(days=1)).date()
 
 
-@st.cache_data(show_spinner=False)
+# ttl=600: the prediction depends on the live scooter state, so it is
+# refreshed every 10 minutes (same as on the other map pages).
+@st.cache_data(show_spinner=False, ttl=600)
 def cached_grid(when):
-    """Return predict_grid(when) for scooters, cached per point in time."""
+    """Return predict_grid(when) for scooters, cached per point in time for 10 minutes."""
     return predict_grid(when, vehicle="scooter")
 
 
@@ -87,55 +93,53 @@ def chf(value):
     return f"CHF {value:,.0f}".replace(",", "'")
 
 
-def probability_color(probability):
-    """Return an RGBA colour between LOW_COLOR and HIGH_COLOR for a probability."""
-    # Linear blend: 0 gives LOW_COLOR, 1 gives HIGH_COLOR.
-    rgb = [round(low + (high - low) * probability)
-           for low, high in zip(LOW_COLOR, HIGH_COLOR)]
-    return rgb + [180]
-
-
 def build_map(cells, plan, time_label):
-    """Return a pydeck map with all cells and the suggested cells highlighted.
+    """Return a pydeck map of all cells with the suggested cells outlined.
 
     cells:      every cell with probability and relevance (from score_cells).
     plan:       the suggested cells (from plan_moves).
     time_label: the chosen time as 'HH:MM', used in the tooltip.
+
+    Looks like the Home heatmap: 200-m squares in the colours of
+    components/heatmap.py, default base map, cells with probability 0 left out
+    (except suggested cells, which are always shown).
     """
-    points = cells.copy()
     suggested_ids = set(plan["cell_id"])
-    points["color"] = points["probability"].apply(probability_color)
+    # Copy, so the cached DataFrame is not changed.
+    shown = cells[(cells["probability"] > 0) | cells["cell_id"].isin(suggested_ids)].copy()
+    shown["color"] = shown["probability"].apply(probability_to_color)
+    shown["square"] = [cell_corners(lat, lon) for lat, lon in zip(shown["lat"], shown["lon"])]
     # Pre-formatted text, because the pydeck tooltip cannot format numbers.
-    points["tooltip"] = [
+    shown["tooltip"] = [
         f"Chance at {time_label}: {percent(p)} | Usual level: {percent(r)} | "
         f"Suggested: {'yes' if cell in suggested_ids else 'no'}"
-        for cell, p, r in zip(points["cell_id"], points["probability"], points["relevance"])
+        for cell, p, r in zip(shown["cell_id"], shown["probability"], shown["relevance"])
     ]
-    highlighted = points[points["cell_id"].isin(suggested_ids)]
+    highlighted = shown[shown["cell_id"].isin(suggested_ids)]
 
     all_cells = pdk.Layer(
-        "ScatterplotLayer",
-        data=points,
-        get_position="[lon, lat]",
+        "PolygonLayer",
+        data=shown,
+        get_polygon="square",
         get_fill_color="color",
-        get_radius=60,
+        stroked=False,
         pickable=True,
     )
+    # Second layer on top: only the outline of the suggested squares, no fill,
+    # so their colour still shows the predicted chance.
     suggested = pdk.Layer(
-        "ScatterplotLayer",
+        "PolygonLayer",
         data=highlighted,
-        get_position="[lon, lat]",
-        get_fill_color=SUGGESTED_FILL,
-        get_line_color=SUGGESTED_LINE,
-        get_radius=95,
+        get_polygon="square",
+        filled=False,
         stroked=True,
-        line_width_min_pixels=2,
+        get_line_color=SUGGESTED_OUTLINE,
+        line_width_min_pixels=SUGGESTED_OUTLINE_PX,
         pickable=True,
     )
     return pdk.Deck(
         layers=[all_cells, suggested],
         initial_view_state=ST_GALLEN_VIEW,
-        map_style="light",
         tooltip={"text": "{tooltip}"},
     )
 
@@ -163,7 +167,7 @@ def summary_sentence(summary):
 
 def main():
     """Draw the operator page."""
-    st.set_page_config(page_title="ScootCast | Operator", layout="wide")
+    st.set_page_config(page_title="ScootCast", page_icon=":scooter:", layout="wide")
     st.title("Operator view")
     st.write("Scooters are often missing where commuters need them in the morning. "
              "This page suggests where moving scooters overnight pays off most.")
@@ -197,7 +201,8 @@ def main():
         return
 
     cells = score_cells(grid, usual, value_per_cell)
-    plan, summary = plan_moves(grid, usual, n_scooters, cost_per_move, value_per_cell)
+    plan, summary = plan_moves(grid, usual, n_scooters, cost_per_move, value_per_cell,
+                               min_distance_m=MIN_DISTANCE_M)
 
     st.subheader(f"Where will scooters be missing on {day:%a %d.%m.} at {time_label}?")
 
@@ -210,9 +215,8 @@ def main():
 
     # --- Map ---
     st.pydeck_chart(build_map(cells, plan, time_label))
-    st.caption(f"Dots: chance that a scooter stands in the 200-m cell at {time_label}, "
-               "from light red (low) to blue (high). Orange dots with a dark outline "
-               "are the suggested cells.")
+    st.caption(f"Chance of a scooter in each 200-m cell at {time_label}. {LEGEND} "
+               "Cells with a thick black outline are the suggested targets and are always shown.")
 
     # --- Suggested cells ---
     st.markdown(f"**{summary_sentence(summary)}**")
@@ -238,7 +242,9 @@ def main():
             "times the chance that it is empty at the chosen time, so busy places "
             "that will probably be empty come first. A cell gets one scooter only "
             "if its need times the value of a filled cell is higher than the cost "
-            "of moving the scooter, up to the number of scooters you can move."
+            "of moving the scooter, up to the number of scooters you can move. "
+            f"Suggested cells are at least {MIN_DISTANCE_M} m apart, so the "
+            "scooters are spread over the city instead of piling up in one spot."
         )
         st.write(
             "Limits: all costs and values are illustrative, not Dott's real "
