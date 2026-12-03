@@ -1,10 +1,11 @@
-"""Tests for model/build_replay.py. Run them with: python -m unittest discover tests
+"""Tests for model/build_replay.py and components/replay.py. Run them with: python -m unittest discover tests
 
 The function tests need no real data: only tiny hand-made rows. The last test
 checks the saved artifact and is skipped if it does not exist.
 
 AI citation: this file was generated with Claude Code (model Claude Opus 5.5,
-Anthropic) on 2026-12-03 and reviewed by Moritz.
+Anthropic) on 2026-12-03 and reviewed by Moritz. The heatmap tests were
+rewritten with Claude Code (model Claude Opus 5.5, Anthropic) on 2026-12-03.
 """
 
 import sys
@@ -21,7 +22,7 @@ sys.path.insert(0, str(PROJECT_DIR / "model"))
 sys.path.insert(0, str(PROJECT_DIR))
 
 from build_replay import COLUMNS, OUTPUT_FILE, count_per_hour, is_scooter
-from components.replay import REPLAY_RGB, count_to_color, frame_title
+from components.replay import COLOR_RANGE, MAX_COUNT, count_to_weight, frame_title, make_deck
 
 LOCAL_TIME = ZoneInfo("Europe/Zurich")
 DAY = date(2026, 11, 19)
@@ -74,16 +75,21 @@ class ArtifactTests(unittest.TestCase):
 
 
 class ReplayComponentTests(unittest.TestCase):
-    def test_more_scooters_are_stronger(self):
-        self.assertLess(count_to_color(1)[3], count_to_color(5)[3])
-        self.assertLess(count_to_color(5)[3], count_to_color(10)[3])
+    def test_weight_is_the_count_below_the_cap(self):
+        self.assertEqual(count_to_weight(3), 3)
 
-    def test_color_is_capped_at_max_count(self):
-        self.assertEqual(count_to_color(24), count_to_color(10))
+    def test_weight_is_capped_at_max_count(self):
+        self.assertEqual(count_to_weight(24), MAX_COUNT)
 
-    def test_rgb_is_always_the_replay_colour(self):
-        for count in (1, 5, 10, 24):
-            self.assertEqual(count_to_color(count)[:3], REPLAY_RGB)
+    def test_color_range_goes_from_yellow_to_dark_red(self):
+        self.assertEqual(len(COLOR_RANGE), 5)
+        self.assertEqual(COLOR_RANGE[0], [255, 255, 178])
+        self.assertEqual(COLOR_RANGE[-1], [189, 0, 38])
+
+    def test_make_deck_uses_heatmap_layer(self):
+        cells = pd.DataFrame({"lat": [47.42, 47.43], "lon": [9.37, 9.38], "count": [2, 15]})
+        deck = make_deck(cells)
+        self.assertEqual(deck.layers[0].type, "HeatmapLayer")
 
     def test_frame_title(self):
         self.assertEqual(frame_title(8, 410),

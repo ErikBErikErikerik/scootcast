@@ -6,17 +6,24 @@ picks one hour by hand. The data comes from model/artifacts/replay_day.csv,
 which model/build_replay.py computed once from our own collection, so the app
 never reads data/. It is measured data, not a forecast.
 
-The squares use the same 200 m cells and the same map centre as the forecast
-heatmap (imported from components/heatmap.py). They are light violet on
-purpose: red, orange and blue already mean probabilities on Home, and a light
-colour stays visible on the dark map. More scooters make a square stronger. The strength stops growing at MAX_COUNT = 10, because 90 % of
-the cells hold at most 4 scooters and 99 % at most 11 (maximum 24). Without
-this cap almost every square would look pale.
+The map is a smooth heatmap like a rain radar: the cells flow into each other
+from yellow (few scooters) to dark red (many). It only looks finer than our
+data. We store just the number of scooters per 200 m cell (centre point), so
+the smoothing spreads each cell's count around its centre; no detail below
+200 m is real. The map centre comes from components/heatmap.py.
+
+The colour scale is fixed for all 24 hours (COLOR_DOMAIN). Without it deck.gl
+rescales every frame so that its own maximum is dark red, and 03:00 would look
+just as "hot" as 08:00. The weight of a cell stops growing at MAX_COUNT = 10,
+because 90 % of the cells hold at most 4 scooters and 99 % at most 11
+(maximum 24). Without this cap a few collection points would turn red and the
+many cells with 1-4 scooters would disappear.
 
 AI citation: this file was generated with Claude Code (model Claude Opus 5.5,
 Anthropic) on 2026-12-03 and reviewed by Moritz. The brighter colour and the
 progress bar during Play were added with Claude Code (model Claude Opus 5.5,
-Anthropic) on 2026-12-03.
+Anthropic) on 2026-12-03. The switch to a smooth HeatmapLayer (yellow to red)
+was written with Claude Code (model Claude Opus 5.5, Anthropic) on 2026-12-03.
 """
 
 import time
@@ -26,34 +33,33 @@ import pandas as pd
 import pydeck as pdk
 import streamlit as st
 
-from components.heatmap import ST_GALLEN, cell_corners
+from components.heatmap import ST_GALLEN
 
-# The one colour of the replay as [red, green, blue]. Light violet, because
-# red, orange and blue stand for probabilities on the forecast heatmap, and a
-# light colour stays visible on the dark map even for cells with 1-2 scooters.
-REPLAY_RGB = [199, 125, 255]
+# Colours of the heatmap as [red, green, blue], from few scooters (yellow)
+# to many scooters (dark red). Values chosen by Erik.
+COLOR_RANGE = [[255, 255, 178], [254, 204, 92], [253, 141, 60], [240, 59, 32], [189, 0, 38]]
 
-# From this many scooters on, a square is fully opaque.
+# How far (in screen pixels) one cell is smeared out. Large enough that
+# neighbouring 200 m cells flow into each other at zoom 13.
+RADIUS_PIXELS = 50
+
+# Fixed colour scale [min, max] in weight units for every hour, so that the
+# frames of the animation can be compared. Found by trying it out.
+COLOR_DOMAIN = [1, 20]
+
+# From this many scooters on, a cell gets no more weight.
 MAX_COUNT = 10
 
-# Start of the opacity scale (0 = invisible, 255 = opaque). The formula in
-# count_to_color gives exactly this value at 0 scooters, so even a cell with
-# one scooter (alpha 134) is clearly visible.
-MIN_ALPHA = 120
+# Shown under the map, because on the forecast heatmap red means "low chance".
+LEGEND = "More e-scooters: yellow → red"
 
 # Written once by model/build_replay.py: hour, cell_id, lat, lon, count.
 REPLAY_FILE = Path(__file__).resolve().parent.parent / "model" / "artifacts" / "replay_day.csv"
 
 
-def count_to_color(count):
-    """Return the colour [r, g, b, alpha] of a square with `count` scooters.
-
-    The colour is always REPLAY_RGB. Only the transparency (alpha) changes:
-    from MIN_ALPHA for one scooter up to 255 at MAX_COUNT or more.
-    """
-    capped = min(count, MAX_COUNT)
-    alpha = int(round(MIN_ALPHA + (255 - MIN_ALPHA) * capped / MAX_COUNT))
-    return REPLAY_RGB + [alpha]
+def count_to_weight(count):
+    """Return the heatmap weight of a cell with `count` scooters, capped at MAX_COUNT."""
+    return min(count, MAX_COUNT)
 
 
 def frame_title(hour, total):
@@ -68,28 +74,31 @@ def load_replay():
 
 
 def make_deck(cells):
-    """Build the map of one hour as a pydeck Deck.
+    """Build the map of one hour as a pydeck Deck with a smooth HeatmapLayer.
 
     cells = the rows of replay_day.csv for one hour (lat, lon, count).
+    Each cell centre counts with the weight count_to_weight(count); the colours
+    use the fixed COLOR_DOMAIN, so all hours share one scale. A HeatmapLayer
+    cannot show a tooltip, so there is none.
     Slider and Play both use this function, so every frame looks the same.
     """
     # Work on a copy, so the cached DataFrame from load_replay is not changed.
     cells = cells.copy()
-    cells["color"] = cells["count"].apply(count_to_color)
-    cells["square"] = [cell_corners(lat, lon) for lat, lon in zip(cells["lat"], cells["lon"])]
+    cells["weight"] = cells["count"].apply(count_to_weight)
 
-    # EXTERNAL: pydeck (deck.gl for Python), same layer settings as show_heatmap.
+    # EXTERNAL: pydeck (deck.gl for Python), HeatmapLayer.
     layer = pdk.Layer(
-        "PolygonLayer",
+        "HeatmapLayer",
         data=cells,
-        get_polygon="square",
-        get_fill_color="color",
-        stroked=False,          # no border lines between the squares
-        pickable=True,          # needed for the tooltip
+        get_position="[lon, lat]",      # deck.gl wants longitude first
+        get_weight="weight",
+        radius_pixels=RADIUS_PIXELS,
+        color_range=COLOR_RANGE,
+        color_domain=COLOR_DOMAIN,      # same colour scale for every hour
+        aggregation="SUM",
     )
     view = pdk.ViewState(latitude=ST_GALLEN[0], longitude=ST_GALLEN[1], zoom=13)
-    return pdk.Deck(layers=[layer], initial_view_state=view,
-                    tooltip={"text": "{count} e-scooters"})
+    return pdk.Deck(layers=[layer], initial_view_state=view)
 
 
 def show_replay():
@@ -129,4 +138,5 @@ def show_replay():
     if play:
         bar.empty()
 
-    st.caption("Measured data from our own collection, not a forecast.")
+    st.caption(LEGEND)
+    st.caption("Measured data from our own collection, smoothed between 200 m cells. Not a forecast.")
