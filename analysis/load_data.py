@@ -8,12 +8,17 @@ analysis and the model use the same cleaned data.
 The rows are yielded one by one instead of returned as a list, because
 St. Gallen alone has more than a million rows.
 
+read_day reads only one Swiss day for the replay on Home. It opens just the
+two UTC files that this day touches, instead of going through all files like
+iter_snapshots, so the app stays fast.
+
 AI citation: this file was generated with Claude Code (model Claude Opus 5.5,
-Anthropic) on 2026-11-26 and reviewed by the project team.
+Anthropic) on 2026-11-26 and reviewed by the project team. read_day was added
+with Claude Code (model Claude Opus 5.5, Anthropic) on 2026-12-03.
 """
 
 import csv
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -67,3 +72,38 @@ def iter_snapshots(city, skip_outages=True, data_dir=DATA_DIR):
                 row["count"] = int(row["count"])
                 row["time"] = time
                 yield row
+
+
+def read_day(city, day, data_dir=DATA_DIR, outages_path=OUTAGES_FILE):
+    """Return all rows of one Swiss local day of a city as a list of dicts.
+
+    The files in data/ are split by UTC day. In winter Swiss time is UTC+1, so
+    a Swiss day starts at 23:00 UTC of the day before. That is why exactly two
+    files are read: <day - 1>.csv and <day>.csv. A missing file (for example
+    before the first day of the collection) is skipped.
+
+    Each row is changed like in iter_snapshots: "count" is an int and "time"
+    is the local time. Rows inside a known outage are left out, and only rows
+    whose local date is `day` are kept. data_dir and outages_path can be
+    changed, so the tests can use small temporary files instead of real data.
+    """
+    outages = load_outages(city, outages_path)
+    paths = [data_dir / city / f"{day - timedelta(days=1)}.csv",
+             data_dir / city / f"{day}.csv"]
+
+    rows = []
+    for path in paths:
+        if not path.exists():
+            continue
+        with open(path, newline="") as file:
+            for row in csv.DictReader(file):
+                if in_outage(row["timestamp"], outages):
+                    continue
+                row["time"] = to_local_time(row["timestamp"])
+                # The previous file also holds hours of the day before, and
+                # the second file hours of the next day: keep only our day.
+                if row["time"].date() != day:
+                    continue
+                row["count"] = int(row["count"])
+                rows.append(row)
+    return rows
