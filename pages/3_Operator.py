@@ -61,9 +61,11 @@ def tomorrow():
     return (datetime.now(LOCAL_TIME) + timedelta(days=1)).date()
 
 
-@st.cache_data(show_spinner=False)
+# ttl=600: the prediction depends on the live scooter state, so it is
+# refreshed every 10 minutes (same as on the other map pages).
+@st.cache_data(show_spinner=False, ttl=600)
 def cached_grid(when):
-    """Return predict_grid(when) for scooters, cached per point in time."""
+    """Return predict_grid(when) for scooters, cached per point in time for 10 minutes."""
     return predict_grid(when, vehicle="scooter")
 
 
