@@ -6,7 +6,7 @@ blocks requests without a User-Agent header and allows at most one request
 per second. The Forecast page therefore caches every address it looks up.
 
 AI citation: this file was generated with Claude Code (model Claude Opus 5.5,
-Anthropic) on 2026-12-01 and reviewed by the project team.
+Anthropic) on 2026-12-01 and 2026-12-03 and reviewed by the project team.
 """
 
 # library for sending requests to the internet (as in the Poke API example, Unit 6)
@@ -24,12 +24,22 @@ USER_AGENT = 'ScootCast HSG student project'
 ST_GALLEN_BOX = '9.28,47.46,9.44,47.38'
 
 
-def geocode(address):
-    """Return the position of an address as a tuple (lat, lon), or None.
+class GeocodingUnavailable(Exception):
+    """Raised when Nominatim cannot be reached or does not answer properly.
 
-    None is returned if the address is empty, if Nominatim finds nothing
-    or if the internet connection fails, so the app can show a message
-    instead of crashing.
+    This is a different case from "address not found": the address may be fine,
+    the search just did not work this time, so the page asks to try again later.
+    EXTERNAL: own exception class (Python docs "Errors and Exceptions", User-defined Exceptions).
+    """
+
+
+def geocode(address):
+    """Return (lat, lon, name) of an address, or None if Nominatim finds nothing.
+
+    name is the full address Nominatim found, e.g. "Marktplatz, St. Gallen, ...",
+    so the user can see which place was chosen.
+    Raises GeocodingUnavailable if there is no connection, a timeout or a
+    status other than 200, so a failed search is not mistaken for "not found".
     """
     # an empty address (or only spaces) cannot be found, no need to ask
     if address.strip() == '':
@@ -45,25 +55,26 @@ def geocode(address):
     }
     headers = {'User-Agent': USER_AGENT}
 
-    # EXTERNAL: try/except (Python docs "Errors and Exceptions").
-    # no internet connection or timeout returns None instead of crashing
+    # EXTERNAL: try/except and raise (Python docs "Errors and Exceptions").
+    # no internet connection or timeout: raise our own error instead of returning None
     try:
         response = requests.get(SEARCH_URL, params=params, headers=headers, timeout=10)
     except requests.RequestException:
-        return None
+        raise GeocodingUnavailable('Nominatim could not be reached')
 
-    # any status other than 200 (OK) means Nominatim has a problem
+    # any status other than 200 (OK) means Nominatim has a problem, not the address
     if response.status_code != 200:
-        return None
+        raise GeocodingUnavailable(f'Nominatim answered with status {response.status_code}')
 
     # parse the JSON response -> list of matches (empty if nothing was found)
+    # only here, when Nominatim really answered, does None mean "not found"
     results = response.json()
     if len(results) == 0:
         return None
 
     # Nominatim sends the coordinates as text, e.g. "47.4300025", so convert them
     best = results[0]
-    return float(best['lat']), float(best['lon'])
+    return float(best['lat']), float(best['lon']), best['display_name']
 
 
 # Test: only runs when this file is started directly (python3 -m services.geocode)

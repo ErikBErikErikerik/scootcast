@@ -5,7 +5,7 @@ a DataFrame with one row per 200 m cell and the columns
 cell_id, lat, lon and probability.
 
 AI citation: this file was generated with Claude Code (model Claude Opus 5.5,
-Anthropic) on 2026-12-01 and 2026-12-02 and reviewed by the project team.
+Anthropic) on 2026-12-01, 2026-12-02 and 2026-12-03 and reviewed by the project team.
 """
 
 import math
@@ -30,6 +30,13 @@ SOUTH, NORTH, WEST, EAST = CITIES['st_gallen']['box']
 
 # meters per degree of latitude (same value as in collector/collect.py)
 METERS_PER_DEGREE = 111_320
+
+# a nearby cell is only suggested if it is at least this much better (10 percentage points)
+MIN_IMPROVEMENT = 0.10
+
+# the 8 compass directions, clockwise, starting at north (0 degrees)
+DIRECTIONS = ['north', 'north-east', 'east', 'south-east',
+              'south', 'south-west', 'west', 'north-west']
 
 
 def in_area(lat, lon):
@@ -63,9 +70,24 @@ def distance_m(lat1, lon1, lat2, lon2):
     return math.sqrt(north_south ** 2 + east_west ** 2)
 
 
-def best_nearby_cell(grid, lat, lon, radius_m=300):
-    """Return (distance in m, probability) of the best cell within radius_m, or None.
+def direction(lat1, lon1, lat2, lon2):
+    """Return the compass direction from the first to the second position, e.g. 'north-east'.
 
+    EXTERNAL: math.atan2 and math.degrees (Python docs, module math).
+    """
+    north_south = (lat2 - lat1) * METERS_PER_DEGREE
+    east_west = (lon2 - lon1) * METERS_PER_DEGREE * math.cos(math.radians(lat1))
+    # angle like on a compass: 0 = north, 90 = east, 180 = south, 270 = west
+    angle = math.degrees(math.atan2(east_west, north_south)) % 360
+    # each of the 8 directions covers 45 degrees; round to the nearest one.
+    # % 8 turns 8 (an angle close to 360) back into 0 = north
+    return DIRECTIONS[round(angle / 45) % 8]
+
+
+def best_nearby_cell(grid, lat, lon, radius_m=300):
+    """Return (distance in m, probability, lat, lon) of the best cell within radius_m, or None.
+
+    lat and lon are the centre of that cell, so the page can say in which direction it is.
     Only cells with a higher chance than 0 are considered.
     """
     best = None
@@ -75,8 +97,17 @@ def best_nearby_cell(grid, lat, lon, radius_m=300):
         if distance <= radius_m and probability > 0:
             # keep the cell if it is the first one or better than the best so far
             if best is None or probability > best[1]:
-                best = (distance, probability)
+                best = (distance, probability, cell_lat, cell_lon)
     return best
+
+
+def worth_walking(probability, best_probability):
+    """Return True if the nearby cell is good enough to suggest it to the user.
+
+    It must have at least a medium chance (same limit as the orange colour on the map)
+    and be at least MIN_IMPROVEMENT better than the cell of the address.
+    """
+    return best_probability >= THRESHOLD_MEDIUM and best_probability - probability >= MIN_IMPROVEMENT
 
 
 def describe_chance(probability):
