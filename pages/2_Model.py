@@ -5,7 +5,7 @@ file that model/train.py writes. Nothing is typed in by hand, so the page shows
 the final numbers automatically after the last training run.
 
 AI citation: this file was generated with Claude Code (model Claude Opus 5.5,
-Anthropic) on 2026-12-02 and reviewed by the project team.
+Anthropic) on 2026-12-02 and 2026-12-03 and reviewed by the project team.
 """
 
 from datetime import date
@@ -17,11 +17,11 @@ from components.heatmap import format_percent
 from model.predict import model_report
 
 # Page settings, must be the first Streamlit command (same as on the other pages)
-st.set_page_config(page_title='ScootCast', page_icon=':scooter:', layout='centered')
+st.set_page_config(page_title='ScootCast', page_icon='🛴', layout='centered')
 
 # readable names for the methods in the report; unknown names are shown as they are
 METHOD_NAMES = {
-    'baseline_evening': 'Baseline: scooter there at 22:00 the evening before',
+    'baseline_evening': 'Evening baseline',
     'logistic_regression': 'Logistic regression',
     'hist_gradient_boosting': 'Gradient boosting',
 }
@@ -86,6 +86,16 @@ else:
     st.bar_chart(table, x='Method', y='Brier score', horizontal=True)
     st.caption('Brier score per method. Lower is better.')
 
+    # calibration: does the average predicted chance match how often a scooter was really there?
+    # both numbers come from the report (our model, workdays), nothing is typed in
+    final = metrics[metrics['model'] == report['model']]
+    workdays = final[final['segment'] == 'workday']
+    if len(workdays) > 0:
+        row = workdays.iloc[0]
+        st.write(f'On test workdays the model predicted a **{format_percent(row["mean_pred"])}** '
+                 f'chance on average, and a scooter was actually there '
+                 f'**{format_percent(row["actual"])}** of the time.')
+
     # how often the model beat the baseline, day by day
     per_day = report.get('per_day', [])
     if len(per_day) > 0:
@@ -128,5 +138,6 @@ else:
              '- Only a few weekend days, so weekend forecasts are less reliable.\n'
              '- The scooter fleet in St. Gallen has been shrinking since 23 November 2026.\n'
              '- The e-bikes were removed at the end of November, so we only forecast scooters.\n'
-             '- The cell at the HSG is probably a collection point where the operator gathers '
-             'scooters, which makes it hard to forecast.')
+             '- The model was trained with the scooters counted at 22:00 the evening before. '
+             'The app uses the live count at the moment you open it instead, so forecasts made '
+             'during the day are less tested than the numbers above.')
