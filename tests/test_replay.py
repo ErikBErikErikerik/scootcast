@@ -17,8 +17,11 @@ import pandas as pd
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_DIR / "model"))
+# The project folder itself, because components/replay.py imports components.heatmap.
+sys.path.insert(0, str(PROJECT_DIR))
 
 from build_replay import COLUMNS, OUTPUT_FILE, count_per_hour, is_scooter
+from components.replay import REPLAY_RGB, count_to_color, frame_title
 
 LOCAL_TIME = ZoneInfo("Europe/Zurich")
 DAY = date(2026, 11, 19)
@@ -68,6 +71,23 @@ class ArtifactTests(unittest.TestCase):
         self.assertEqual(list(df.columns), COLUMNS)
         self.assertEqual(set(df["hour"]), set(range(24)))
         self.assertTrue((df["count"] > 0).all())
+
+
+class ReplayComponentTests(unittest.TestCase):
+    def test_more_scooters_are_stronger(self):
+        self.assertLess(count_to_color(1)[3], count_to_color(5)[3])
+        self.assertLess(count_to_color(5)[3], count_to_color(10)[3])
+
+    def test_color_is_capped_at_max_count(self):
+        self.assertEqual(count_to_color(24), count_to_color(10))
+
+    def test_rgb_is_always_the_replay_colour(self):
+        for count in (1, 5, 10, 24):
+            self.assertEqual(count_to_color(count)[:3], REPLAY_RGB)
+
+    def test_frame_title(self):
+        self.assertEqual(frame_title(8, 410),
+                         "Thursday 19 November 2026, 08:00: 410 e-scooters")
 
 
 if __name__ == "__main__":
