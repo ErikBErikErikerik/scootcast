@@ -7,14 +7,16 @@ which model/build_replay.py computed once from our own collection, so the app
 never reads data/. It is measured data, not a forecast.
 
 The squares use the same 200 m cells and the same map centre as the forecast
-heatmap (imported from components/heatmap.py). They are violet on purpose:
-red, orange and blue already mean probabilities on Home. More scooters make a
-square stronger. The strength stops growing at MAX_COUNT = 10, because 90 % of
+heatmap (imported from components/heatmap.py). They are light violet on
+purpose: red, orange and blue already mean probabilities on Home, and a light
+colour stays visible on the dark map. More scooters make a square stronger. The strength stops growing at MAX_COUNT = 10, because 90 % of
 the cells hold at most 4 scooters and 99 % at most 11 (maximum 24). Without
 this cap almost every square would look pale.
 
 AI citation: this file was generated with Claude Code (model Claude Opus 5.5,
-Anthropic) on 2026-12-03 and reviewed by Moritz.
+Anthropic) on 2026-12-03 and reviewed by Moritz. The brighter colour and the
+progress bar during Play were added with Claude Code (model Claude Opus 5.5,
+Anthropic) on 2026-12-03.
 """
 
 import time
@@ -26,15 +28,18 @@ import streamlit as st
 
 from components.heatmap import ST_GALLEN, cell_corners
 
-# The one colour of the replay as [red, green, blue]. Violet, because red,
-# orange and blue stand for probabilities on the forecast heatmap.
-REPLAY_RGB = [118, 42, 131]
+# The one colour of the replay as [red, green, blue]. Light violet, because
+# red, orange and blue stand for probabilities on the forecast heatmap, and a
+# light colour stays visible on the dark map even for cells with 1-2 scooters.
+REPLAY_RGB = [199, 125, 255]
 
 # From this many scooters on, a square is fully opaque.
 MAX_COUNT = 10
 
-# Transparency of a square with one scooter (0 = invisible, 255 = opaque).
-MIN_ALPHA = 60
+# Start of the opacity scale (0 = invisible, 255 = opaque). The formula in
+# count_to_color gives exactly this value at 0 scooters, so even a cell with
+# one scooter (alpha 134) is clearly visible.
+MIN_ALPHA = 120
 
 # Written once by model/build_replay.py: hour, cell_id, lat, lon, count.
 REPLAY_FILE = Path(__file__).resolve().parent.parent / "model" / "artifacts" / "replay_day.csv"
@@ -88,7 +93,11 @@ def make_deck(cells):
 
 
 def show_replay():
-    """Show the replay section on Home: heading, hour slider, Play button and map."""
+    """Show the replay section on Home: heading, hour slider, Play button and map.
+
+    During Play a progress bar shows which hour is playing, because the slider
+    cannot move along while the loop runs. The bar is removed at the end.
+    """
     st.subheader("A real day in St. Gallen")
     replay = load_replay()
 
@@ -100,6 +109,11 @@ def show_replay():
     # 24 times below each other.
     frame = st.empty()
 
+    # Streamlit cannot move the slider from inside the running loop without
+    # restarting the script, so a progress bar shows the hour during Play.
+    if play:
+        bar = st.progress(0, text="Playing the day…")
+
     # Play runs through all 24 hours, otherwise only the hour of the slider is drawn.
     hours = range(24) if play else [hour]
     for h in hours:
@@ -108,6 +122,11 @@ def show_replay():
             st.markdown(f"**{frame_title(h, cells['count'].sum())}**")
             st.pydeck_chart(make_deck(cells))
         if play:
+            # st.progress wants a number from 0 to 1; hour 23 gives 24/24 = 1.0.
+            bar.progress((h + 1) / 24, text=f"Playing {h:02d}:00")
             time.sleep(1)
+
+    if play:
+        bar.empty()
 
     st.caption("Measured data from our own collection, not a forecast.")
