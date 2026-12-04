@@ -4,6 +4,7 @@ the model predicts from the state of the evening before, so only times from now 
 
 AI citation: this file was generated with Claude (model Claude Opus 5.5,
 Anthropic) on 2026-12-01 and reviewed by the project team.
+Updated 2026-12-04 with Claude (model Claude Opus 5.5, Anthropic).
 """
 
 from datetime import datetime, timedelta
@@ -45,10 +46,12 @@ def choose_time(key='time'):
     col1, col2 = st.columns([1, 3])
     with col1:
         # EXTERNAL: st.radio (Streamlit docs)
-        day_label = st.radio('Day', list(options.keys()), horizontal=True, key=f'{key}_day')
+        # index = position of the preselected option: the last one, i.e. Tomorrow
+        day_label = st.radio('Day', list(options.keys()), index=len(options) - 1,
+                             horizontal=True, key=f'{key}_day')
     times = options[day_label]
 
-    # Start tomorrow at 07:30 (the typical commute), today at the next free slot
+    # start tomorrow at 07:30 (the typical commute), today at the next free slot
     default = times[0]
     for time in times:
         if day_label == 'Tomorrow' and time.strftime('%H:%M') == '07:30':
