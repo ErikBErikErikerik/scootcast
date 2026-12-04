@@ -5,7 +5,7 @@ file that model/train.py writes. Nothing is typed in by hand, so the page shows
 the final numbers automatically after the last training run.
 
 AI citation: this file was generated with Claude Code (model Claude Opus 5.5,
-Anthropic) on 2026-12-02 and 2026-12-03 and reviewed by the project team.
+Anthropic) on 2026-12-02, 2026-12-03 and 2026-12-04 and reviewed by the project team.
 """
 
 from datetime import date
@@ -140,4 +140,7 @@ else:
              '- The e-bikes were removed at the end of November, so we only forecast scooters.\n'
              '- The model was trained with the scooters counted at 22:00 the evening before. '
              'The app uses the live count at the moment you open it instead, so forecasts made '
-             'during the day are less tested than the numbers above.')
+            'during the day are less tested than the numbers above.\n'
+             '- From 27 November to 4 December the public feed often repeated the same Dott '
+             'positions for hours. We detected this ourselves (identical snapshots) and left '
+             'this period out of training and the replay.')
