@@ -10,7 +10,9 @@ Anthropic) on 2026-12-03 and reviewed by Moritz. The heatmap tests were
 rewritten with Claude Code (model Claude Opus 5.5, Anthropic) on 2026-12-03.
 The tests for read_day, the first snapshot per hour, hours_with_data,
 hours_to_show and the frame title with a date were written with Claude Code
-(model Claude Opus 5.5, Anthropic) on 2026-12-03.
+(model Claude Opus 5.5, Anthropic) on 2026-12-03. The heatmap tests were
+replaced by the BitmapLayer test with Claude Code (model Claude Opus 5.5,
+Anthropic) on 2026-12-04.
 """
 
 import sys
@@ -20,17 +22,14 @@ from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-import pandas as pd
-
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_DIR / "analysis"))
 # The project folder itself, because components/replay.py imports components.heatmap.
 sys.path.insert(0, str(PROJECT_DIR))
 
 from load_data import read_day
-from components.replay import (COLOR_RANGE, MAX_COUNT, count_per_hour, count_to_weight,
-                               frame_title, hours_to_show, hours_with_data, is_scooter,
-                               make_deck)
+from components.replay import (count_per_hour, frame_title, hours_to_show, hours_with_data,
+                               is_scooter, make_deck)
 
 LOCAL_TIME = ZoneInfo("Europe/Zurich")
 DAY = date(2026, 11, 19)
@@ -151,21 +150,9 @@ class HoursTests(unittest.TestCase):
 
 
 class ReplayComponentTests(unittest.TestCase):
-    def test_weight_is_the_count_below_the_cap(self):
-        self.assertEqual(count_to_weight(3), 3)
-
-    def test_weight_is_capped_at_max_count(self):
-        self.assertEqual(count_to_weight(24), MAX_COUNT)
-
-    def test_color_range_goes_from_yellow_to_dark_red(self):
-        self.assertEqual(len(COLOR_RANGE), 5)
-        self.assertEqual(COLOR_RANGE[0], [255, 255, 178])
-        self.assertEqual(COLOR_RANGE[-1], [189, 0, 38])
-
-    def test_make_deck_uses_heatmap_layer(self):
-        cells = pd.DataFrame({"lat": [47.42, 47.43], "lon": [9.37, 9.38], "count": [2, 15]})
-        deck = make_deck(cells)
-        self.assertEqual(deck.layers[0].type, "HeatmapLayer")
+    def test_make_deck_uses_bitmap_layer(self):
+        deck = make_deck("data:image/png;base64,AAAA", [9.3, 47.4, 9.4, 47.5])
+        self.assertEqual(deck.layers[0].type, "BitmapLayer")
 
     def test_frame_title(self):
         self.assertEqual(frame_title(date(2026, 11, 19), 8, 410),

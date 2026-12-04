@@ -12,18 +12,22 @@ too slow. For each hour the first saved snapshot is shown; usually that is
 the one at :00, but on a few days the :00 snapshot is missing and :10 is used.
 New data only appears after `git pull`, because the bot commits it to GitHub.
 
-The map is a smooth heatmap like a rain radar: the cells flow into each other
-from yellow (few scooters) to dark red (many). It only looks finer than our
-data. We store just the number of scooters per 200 m cell (centre point), so
-the smoothing spreads each cell's count around its centre; no detail below
-200 m is real. The map centre comes from components/heatmap.py.
+The map is a smooth picture like a rain radar, made by components/smooth_layer.py:
+the 200 m cells are blurred into each other and coloured from light orange
+(few scooters) to dark red (many). The picture lies on the map as a
+BitmapLayer at fixed coordinates. The earlier HeatmapLayer measured its radius
+in screen pixels and fell apart into single dots when one zoomed in; the
+picture stays smooth at every zoom level. It only looks finer than our data:
+we store just the number of scooters per 200 m cell, so no detail below 200 m
+is real. The map centre comes from components/heatmap.py.
 
-The colour scale is fixed for all hours and days (COLOR_DOMAIN). Without it deck.gl
-rescales every frame so that its own maximum is dark red, and 03:00 would look
-just as "hot" as 08:00. The weight of a cell stops growing at MAX_COUNT = 10,
-because 90 % of the cells hold at most 4 scooters and 99 % at most 11
-(maximum 24). Without this cap a few collection points would turn red and the
-many cells with 1-4 scooters would disappear.
+The colour scale is fixed for all hours and days (replay_colors in
+smooth_layer.py): the colour is fully dark red from REPLAY_FULL scooters on,
+so 03:00 does not look as "hot" as 08:00, and a few collection points with up
+to 24 scooters cannot push the many cells with 1-4 scooters out of sight.
+Alpha never goes above MAX_ALPHA (about 65 %), so the streets stay visible.
+The picture of each day uses one fixed extent (all cells of the day), so it
+does not jump while the day plays. Each picture is cached per (day, hour).
 
 AI citation: this file was generated with Claude Code (model Claude Opus 5.5,
 Anthropic) on 2026-12-03 and reviewed by Moritz. The brighter colour and the
@@ -33,7 +37,11 @@ was written with Claude Code (model Claude Opus 5.5, Anthropic) on 2026-12-03.
 Choosing any day (read_day, is_scooter, count_per_hour, add_coordinates,
 hours_with_data, hours_to_show, load_day) was written with Claude Code (model
 Claude Opus 5.5, Anthropic) on 2026-12-03; is_scooter, count_per_hour and
-add_coordinates moved here from model/build_replay.py.
+add_coordinates moved here from model/build_replay.py. The switch to the
+smooth picture of components/smooth_layer.py (frame_image, make_deck with a
+BitmapLayer, fixed extent per day, new colours and legend, progress bar above
+the map) was written with Claude Code (model Claude Opus 5.5, Anthropic) on
+2026-12-04.
 """
 
 import sys
@@ -47,6 +55,7 @@ import pydeck as pdk
 import streamlit as st
 
 from components.heatmap import ST_GALLEN
+from components.smooth_layer import grid_extent, replay_colors, smooth_image
 
 # analysis/ and collector/ are plain folders, not packages, so they are put on
 # the import path like in services/forecast.py.
@@ -66,23 +75,9 @@ FIRST_DAY = date(2026, 11, 2)
 # Columns of the table that make_deck draws.
 COLUMNS = ["hour", "cell_id", "lat", "lon", "count"]
 
-# Colours of the heatmap as [red, green, blue], from few scooters (yellow)
-# to many scooters (dark red). Values chosen by Erik.
-COLOR_RANGE = [[255, 255, 178], [254, 204, 92], [253, 141, 60], [240, 59, 32], [189, 0, 38]]
-
-# How far (in screen pixels) one cell is smeared out. Large enough that
-# neighbouring 200 m cells flow into each other at zoom 13.
-RADIUS_PIXELS = 50
-
-# Fixed colour scale [min, max] in weight units for every hour, so that the
-# frames of the animation can be compared. Found by trying it out.
-COLOR_DOMAIN = [1, 20]
-
-# From this many scooters on, a cell gets no more weight.
-MAX_COUNT = 10
-
-# Shown under the map, because on the forecast heatmap red means "low chance".
-LEGEND = "More e-scooters: yellow → red"
+# Shown under the map, because on the forecast heatmap the colours mean a chance,
+# not a number of scooters. Erik's wording.
+LEGEND = "🔴 E-scooters measured at this hour, darker = more"
 
 def is_scooter(vehicle_type_id):
     """Return True if a vehicle type id like "dott_st-gallen:dott_scooter" is a scooter."""
@@ -157,11 +152,6 @@ def hours_to_show(day, now):
     return list(range(24))
 
 
-def count_to_weight(count):
-    """Return the heatmap weight of a cell with `count` scooters, capped at MAX_COUNT."""
-    return min(count, MAX_COUNT)
-
-
 def frame_title(day, hour, total):
     """Return the heading of one frame, e.g. "Thursday 19 November 2026, 08:00: 410 e-scooters".
 
@@ -172,38 +162,49 @@ def frame_title(day, hour, total):
 
 @st.cache_data(ttl=600)
 def load_day(day):
-    """Read one day from data/ and return (cells per hour, hours with data).
+    """Read one day from data/ and return (cells per hour, hours with data, day extent).
+
+    The day extent is grid_extent() of every cell_id saved on this day (also
+    bicycles), so all pictures of the day cover the same area and the map
+    does not jump while it plays. It is None if the day has no data at all;
+    then hours_with_data is empty and no picture is drawn.
 
     Cached by Streamlit for 10 minutes (ttl=600) per day, so moving the slider
     does not read the files again, but new snapshots of today still appear.
     """
     rows = read_day(CITY, day)
-    return add_coordinates(count_per_hour(rows, day)), hours_with_data(rows)
+    cell_ids = {row["cell_id"] for row in rows}
+    day_extent = grid_extent(cell_ids) if cell_ids else None
+    return add_coordinates(count_per_hour(rows, day)), hours_with_data(rows), day_extent
 
 
-def make_deck(cells):
-    """Build the map of one hour as a pydeck Deck with a smooth HeatmapLayer.
+@st.cache_data(ttl=600)
+def frame_image(day, hour):
+    """Return (url, bounds) of the smooth picture of one hour, cached per (day, hour).
 
-    cells = the rows of one hour as load_day returns them (lat, lon, count).
-    Each cell centre counts with the weight count_to_weight(count); the colours
-    use the fixed COLOR_DOMAIN, so all hours share one scale. A HeatmapLayer
-    cannot show a tooltip, so there is none.
+    Only called for hours with data, so the day extent is never None here.
+    The cache key is (day, hour), two small values, instead of a DataFrame.
+    Blurring takes a moment, so Play runs smoothly the second time.
+    """
+    replay, _, day_extent = load_day(day)
+    cells = replay[replay["hour"] == hour]
+    return smooth_image(cells, "count", replay_colors, extent=day_extent)
+
+
+def make_deck(url, bounds):
+    """Build the map of one hour as a pydeck Deck with the picture as a BitmapLayer.
+
+    url = "data:image/png;base64,..." and bounds = [west, south, east, north],
+    as frame_image returns them. A BitmapLayer has no tooltip, so there is none.
     Slider and Play both use this function, so every frame looks the same.
     """
-    # Work on a copy, so the cached DataFrame from load_day is not changed.
-    cells = cells.copy()
-    cells["weight"] = cells["count"].apply(count_to_weight)
-
-    # EXTERNAL: pydeck (deck.gl for Python), HeatmapLayer.
+    # EXTERNAL: pydeck (deck.gl for Python), BitmapLayer. pdk.types.String keeps
+    # the data: URL a plain string; otherwise pydeck reads it as a formula.
     layer = pdk.Layer(
-        "HeatmapLayer",
-        data=cells,
-        get_position="[lon, lat]",      # deck.gl wants longitude first
-        get_weight="weight",
-        radius_pixels=RADIUS_PIXELS,
-        color_range=COLOR_RANGE,
-        color_domain=COLOR_DOMAIN,      # same colour scale for every hour
-        aggregation="SUM",
+        "BitmapLayer",
+        id="replay",
+        image=pdk.types.String(url),
+        bounds=bounds,
     )
     view = pdk.ViewState(latitude=ST_GALLEN[0], longitude=ST_GALLEN[1], zoom=13)
     return pdk.Deck(layers=[layer], initial_view_state=view)
@@ -214,8 +215,9 @@ def show_replay():
 
     The day defaults to today; then only the hours until now can be chosen.
     Hours without any snapshot show "No data for this hour" instead of a map.
-    During Play a progress bar shows which hour is playing, because the slider
-    cannot move along while the loop runs. The bar is removed at the end.
+    During Play a progress bar above the map shows which hour is playing,
+    because the slider cannot move along while the loop runs. The bar is
+    removed at the end.
     """
     st.subheader("A real day in St. Gallen")
 
@@ -225,7 +227,7 @@ def show_replay():
     if day == today:
         st.caption(f"Today so far, until {now.hour:02d}:00")
 
-    replay, hours_saved = load_day(day)
+    replay, hours_saved, _ = load_day(day)
     hours = hours_to_show(day, now)
 
     # Start at 08:00 (morning rush) if that hour is offered, else at the last one.
@@ -234,14 +236,17 @@ def show_replay():
                             format_func=lambda h: f"{h:02d}:00")
     play = st.button("▶️ Play")
 
-    # A placeholder that every frame overwrites, so the map does not appear
-    # once per hour below each other.
+    # Two placeholders, created in this order, so the bar always stands above
+    # the map. Streamlit draws elements in the order they are created; st.empty()
+    # reserves a place that can be filled (and refilled) later.
+    # Streamlit cannot move the slider from inside the running loop without
+    # restarting the script, so the bar shows the hour during Play.
+    bar = st.empty()
+    # Every frame overwrites this one, so the map does not appear once per hour below each other.
     frame = st.empty()
 
-    # Streamlit cannot move the slider from inside the running loop without
-    # restarting the script, so a progress bar shows the hour during Play.
     if play:
-        bar = st.progress(0, text="Playing the day…")
+        bar.progress(0, text="Playing the day…")
 
     # Play runs through all offered hours, otherwise only the hour of the slider is drawn.
     for number, h in enumerate(hours if play else [hour], start=1):
@@ -249,7 +254,8 @@ def show_replay():
         with frame.container():
             if h in hours_saved:
                 st.markdown(f"**{frame_title(day, h, cells['count'].sum())}**")
-                st.pydeck_chart(make_deck(cells))
+                url, edges = frame_image(day, h)
+                st.pydeck_chart(make_deck(url, edges))
             else:
                 st.info("No data for this hour")
         if play:
