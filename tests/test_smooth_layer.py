@@ -5,7 +5,8 @@ Run them with: python -m unittest discover tests
 No test needs real data: all cells are hand-made DataFrames.
 
 AI citation: this file was generated with Claude Code (model Claude Opus 5.5,
-Anthropic) on 2026-12-04 and reviewed by Moritz.
+Anthropic) on 2026-12-04 and reviewed by Moritz. test_forecast_colour_bands
+was added with Claude Code (model Claude Opus 5.5, Anthropic) on 2026-12-04.
 """
 
 import base64
@@ -19,12 +20,14 @@ import pandas as pd
 from PIL import Image
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
-# The project folder itself, because smooth_layer imports components.heatmap.
+# The project folder itself, so that the package components can be imported.
 sys.path.insert(0, str(PROJECT_DIR))
 
 from components.smooth_layer import (  # noqa: E402
     CELL_SIZE_M,
+    FORECAST_HIGH,
     FORECAST_LOW,
+    FORECAST_MEDIUM,
     MAX_ALPHA,
     METERS_PER_DEGREE_LAT,
     METERS_PER_DEGREE_LON,
@@ -135,6 +138,21 @@ class TestSmoothImage(unittest.TestCase):
         self.assertEqual(list(middle[:3]), FORECAST_LOW)
         self.assertEqual(rgba[0, 0, 3], 0)
         self.assertLessEqual(rgba[..., 3].max(), MAX_ALPHA)
+
+    def test_forecast_colour_bands(self):
+        """In the middle of a big even area 35 % is plain orange, 10 % blue and 80 % red."""
+        # 5 x 5 cells (rows 100-104, columns 200-204): the middle cell is two
+        # cells away from every edge, so the blur only sees cells with the same value
+        cell_ids = [f"{row}_{column}" for row in range(100, 105) for column in range(200, 205)]
+        for probability, expected in [(0.35, FORECAST_MEDIUM),
+                                      (0.10, FORECAST_LOW),
+                                      (0.80, FORECAST_HIGH)]:
+            with self.subTest(probability=probability):
+                cells = pd.DataFrame({"cell_id": cell_ids, "probability": probability})
+                url, _ = smooth_image(cells, "probability", forecast_colors)
+                rgba = decode(url)
+                # extent (97, 107, 197, 207): the middle cell is the 6th of 11, its middle is pixel 55
+                self.assertEqual(list(rgba[55, 55, :3]), expected)
 
     def test_south_is_at_the_bottom(self):
         """A cell in the southernmost row lands in the bottom rows of the picture (np.flipud)."""

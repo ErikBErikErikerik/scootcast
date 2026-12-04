@@ -8,7 +8,8 @@ Gaussian kernel and coloured. The finished PNG is laid onto the map with a
 BitmapLayer at fixed coordinates, so it stays smooth at every zoom level.
 
 Used by the replay on Home (replay_colors) and by Steven's forecast heatmap
-(forecast_colors). smooth_layer itself has no cache, because DataFrames are bad
+(forecast_colors). The forecast is blue up to 20 %, orange from 33 to 55 %
+and red from 70 %, with smooth blends in between (FORECAST_STOPS). smooth_layer itself has no cache, because DataFrames are bad
 cache keys; callers cache smooth_image per (day, time) instead.
 
 Pitfalls:
@@ -30,7 +31,9 @@ The BitmapLayer has no tooltip. Whoever needs one lays invisible squares
 (PolygonLayer with alpha 0 and pickable=True) on top of the picture.
 
 AI citation: this file was generated with Claude Code (model Claude Opus 5.5,
-Anthropic) on 2026-12-04 and reviewed by Moritz.
+Anthropic) on 2026-12-04 and reviewed by Moritz. The forecast colour stops
+(FORECAST_STOPS) were changed with Claude Code (model Claude Opus 5.5,
+Anthropic) on 2026-12-04.
 """
 
 import base64
@@ -42,8 +45,6 @@ from pathlib import Path
 import numpy as np
 import pydeck as pdk
 from PIL import Image
-
-from components.heatmap import THRESHOLD_HIGH, THRESHOLD_MEDIUM
 
 # collector/ is a plain folder, not a package, so it is put on the import path
 # like in components/replay.py.
@@ -74,6 +75,12 @@ REPLAY_MIN_VALUE = 0.05    # below this value the pixel is fully transparent
 
 # Forecast: pixels where less than this share of the blur comes from our cells are transparent.
 FORECAST_MIN_COVERAGE = 0.05
+# Forecast colour stops: blue up to 20 %, orange from 33 to 55 %, red from 70 %.
+# Cells just above 30 % should already look orange; with the old stops
+# (30 %, 50 %, 70 %) a cell with 35 % was only a quarter of the way to orange.
+# On purpose these stops do not follow THRESHOLD_MEDIUM / THRESHOLD_HIGH of the
+# legend in heatmap.py (Erik's wish from 2026-12-04: orange earlier and wider).
+FORECAST_STOPS = [0.20, 0.33, 0.55, 0.70]
 
 # Colours as [red, green, blue]. They should match COLOR_* in heatmap.py.
 REPLAY_LIGHT = [254, 178, 76]     # light orange, few scooters
@@ -218,22 +225,23 @@ def forecast_colors(values, coverage):
     """Colour blurred probabilities for the forecast, as RGBA (H, W, 4).
 
     Empty cells mean "no data", so the probability is the normalised blur
-    p = values / coverage (see the file docstring). The colour runs smoothly
-    from blue (up to THRESHOLD_MEDIUM) over orange (halfway) to red (from
-    THRESHOLD_HIGH). Alpha follows the coverage only, so low chances stay
+    p = values / coverage (see the file docstring). The colour follows
+    FORECAST_STOPS: blue up to 20 %, a smooth blend to orange at 33 %,
+    plain orange up to 55 %, a smooth blend to red at 70 % and red above.
+    Alpha follows the coverage only, so low chances stay
     blue and visible; only outside our cells the picture fades out.
     """
     inside = coverage > FORECAST_MIN_COVERAGE
     # divide only where coverage is big enough, elsewhere keep 0 (no division by 0)
     p = np.divide(values, coverage, out=np.zeros_like(values), where=inside)
 
+    # one colour per stop; orange appears twice, so it stays flat from 33 to 55 %.
     # np.interp holds the end colours outside the range: blue below, red above
-    middle = (THRESHOLD_MEDIUM + THRESHOLD_HIGH) / 2
-    stops = [THRESHOLD_MEDIUM, middle, THRESHOLD_HIGH]
+    stop_colors = [FORECAST_LOW, FORECAST_MEDIUM, FORECAST_MEDIUM, FORECAST_HIGH]
     rgba = np.zeros(values.shape + (4,))
     for channel in range(3):
-        channel_stops = [FORECAST_LOW[channel], FORECAST_MEDIUM[channel], FORECAST_HIGH[channel]]
-        rgba[..., channel] = np.interp(p, stops, channel_stops)
+        channel_stops = [color[channel] for color in stop_colors]
+        rgba[..., channel] = np.interp(p, FORECAST_STOPS, channel_stops)
 
     alpha = MAX_ALPHA * np.clip(coverage, 0, 1)
     alpha[~inside] = 0
