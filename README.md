@@ -58,7 +58,7 @@ python3 -m pip install -r requirements.txt
 ```
 
 ```bash
-python3 -m streamlit run app.py
+python3 -m streamlit run Home.py
 ```
 
 The app opens at http://localhost:8501. It needs an internet connection for the live scooters and the address search. Stop it with `Ctrl + C` in the terminal.
@@ -69,7 +69,7 @@ Streamlit shows every file in `pages/` as its own page in the sidebar.
 
 | Page | File | What it shows |
 |---|---|---|
-| Home | `app.py` | Map of St. Gallen with the chance of a scooter in every 200 m cell at a chosen time today or tomorrow, plus the scooters standing there right now. |
+| Home | `Home.py` | Map of St. Gallen with the chance of a scooter in every 200 m cell at a chosen time today or tomorrow, the scooters standing there right now and a replay of a real day. |
 | Forecast | `pages/1_Forecast.py` | The chance for one address: the user types an address and picks a time, the page finds its cell, shows the chance in numbers and words, suggests a better cell within 300 m and shows a small map. |
 | Model | `pages/2_Model.py` | How good the forecast is: the model against the evening baseline (Brier score, false alarms), explained in plain English, with its limits. All numbers come from `model_report()`. |
 | Operator | `pages/3_Operator.py` | For the operator: which cells will probably be empty tomorrow morning and where moving scooters overnight pays off most (made-up, adjustable costs). |
