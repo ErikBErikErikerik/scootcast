@@ -2,11 +2,14 @@
 
 Each test writes a tiny CSV into a temporary data directory and calls
 build() with data_dir=tmp, so no test depends on the current state of the
-real data/ folder. The timestamps are chosen outside of analysis/outages.csv
-except for the outage test, which deliberately uses a known outage window.
+real data/ folder. BuildDatasetTests patch the outage list to be empty, so
+new entries in analysis/outages.csv cannot break them; only OutageFilterTests
+reads the real file, because it deliberately uses a known outage window.
 
 AI citation: this file was generated with Claude Code (model Claude Opus 4.7,
-Anthropic) on 2026-11-27 and reviewed by the project team.
+Anthropic) on 2026-11-27 and reviewed by the project team. On 2026-12-04 it
+was updated with Claude Code (model Claude Opus 5.5, Anthropic) to patch the
+outage list and move the outage test into its own class.
 """
 
 import math
@@ -14,6 +17,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import pandas as pd
 
@@ -37,10 +41,11 @@ VEHICLE_TYPE = "dott_st-gallen:dott_scooter"
 PROVIDER = "dott_st-gallen"
 HEADER = "timestamp,cell_id,provider_id,vehicle_type_id,count\n"
 
-# All test timestamps are in UTC, outside analysis/outages.csv unless noted.
-# December 2026 is used so Switzerland is on CET (UTC+1) throughout; the
-# fictitious test data has no risk of colliding with the DST change on
-# 2026-10-25 or any real outage.
+# All test timestamps are in UTC. December 2026 is used so Switzerland is on
+# CET (UTC+1) throughout and the DST change on 2026-10-25 cannot interfere.
+# BuildDatasetTests patch load_data.load_outages to return an empty list, so
+# real outages (e.g. the block from 2026-11-27 to 2026-12-04) never remove
+# their test slots. Only OutageFilterTests reads the real analysis/outages.csv.
 
 
 def _dummy_weather(start="2026-11-01", end="2026-12-15"):
@@ -78,10 +83,20 @@ def _ts(day, hhmm):
 
 
 class BuildDatasetTests(unittest.TestCase):
+    """Tests for build() and its helpers, independent of real outages."""
+
     def setUp(self):
+        """Create a temp data dir and patch the outage list to be empty."""
         self.tempdir = Path(tempfile.mkdtemp())
+        # build() reads analysis/outages.csv through load_data.load_outages.
+        # Replacing it with an empty list keeps these tests independent of
+        # whatever outages get added to the real file later.
+        patcher = mock.patch("load_data.load_outages", return_value=[])
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def tearDown(self):
+        """Delete the temp data dir."""
         import shutil
         shutil.rmtree(self.tempdir)
 
@@ -194,21 +209,6 @@ class BuildDatasetTests(unittest.TestCase):
         self.assertEqual(len(day_2), 1)
         self.assertEqual(int(day_2.iloc[0]["evening_count_cell"]), 5)
 
-    def test_outage_slots_are_filtered(self):
-        # 2026-11-03T08:40Z..08:50Z is in analysis/outages.csv for st_gallen.
-        # A slot inside that window must disappear; a slot just outside
-        # (09:00Z) must remain.
-        rows = [
-            (_ts("2026-11-03", "08:40"), "100_100", 1),
-            (_ts("2026-11-03", "09:00"), "100_100", 1),
-        ]
-        _write_city_data(self.tempdir, "st_gallen", rows)
-        df = build("scooter", 0.0, data_dir=self.tempdir, weather_df=_dummy_weather())
-        times = set(df["time"].dt.strftime("%Y-%m-%dT%H:%M:%SZ%z").tolist())
-        # Convert back: 09:00 UTC = 10:00 local.
-        self.assertTrue(any("10:00:00" in t for t in times))
-        self.assertFalse(any("09:40:00" in t for t in times))  # 08:40 UTC is 09:40 local
-
     def test_column_lists_cover_every_non_identity_column(self):
         # The constants that train.py imports must stay consistent with the
         # saved table layout.
@@ -314,6 +314,37 @@ class BuildDatasetTests(unittest.TestCase):
         self.assertEqual(len(test), 1)
         self.assertEqual(train.iloc[0]["cell_id"], "a")
         self.assertEqual(test.iloc[0]["cell_id"], "b")
+
+
+class OutageFilterTests(unittest.TestCase):
+    """Check that build() drops slots inside a real outage window.
+
+    No patch here on purpose: this test needs the real analysis/outages.csv.
+    """
+
+    def setUp(self):
+        """Create a temp data dir for the test CSVs."""
+        self.tempdir = Path(tempfile.mkdtemp())
+
+    def tearDown(self):
+        """Delete the temp data dir."""
+        import shutil
+        shutil.rmtree(self.tempdir)
+
+    def test_outage_slots_are_filtered(self):
+        # 2026-11-03T08:40Z..08:50Z is in analysis/outages.csv for st_gallen.
+        # A slot inside that window must disappear; a slot just outside
+        # (09:00Z) must remain.
+        rows = [
+            (_ts("2026-11-03", "08:40"), "100_100", 1),
+            (_ts("2026-11-03", "09:00"), "100_100", 1),
+        ]
+        _write_city_data(self.tempdir, "st_gallen", rows)
+        df = build("scooter", 0.0, data_dir=self.tempdir, weather_df=_dummy_weather())
+        times = set(df["time"].dt.strftime("%Y-%m-%dT%H:%M:%SZ%z").tolist())
+        # Convert back: 09:00 UTC = 10:00 local.
+        self.assertTrue(any("10:00:00" in t for t in times))
+        self.assertFalse(any("09:40:00" in t for t in times))  # 08:40 UTC is 09:40 local
 
 
 if __name__ == "__main__":
