@@ -14,7 +14,7 @@ Quelle der Regeln: Folien 4, 8, 9 und 10 von `FCS-BWL-GroupProject.pdf` (Canvas)
 |---|---|---|
 | 1 | Problem klar beschrieben | README und App-Startseite nennen das Problem |
 | 2 | Daten über API oder Datenbank | Collector und App-Services lesen die Daten |
-| 3 | Daten werden visualisiert | `app.py` und `components/` zeigen Karte oder Diagramme |
+| 3 | Daten werden visualisiert | `Home.py`, `pages/` und `components/` zeigen Karte oder Diagramme |
 | 4 | Nutzer kann interagieren | Eingaben wie Ort, Uhrzeit, Wochentag in der App |
 | 5 | Eigenes Machine-Learning-Modell | Modell wird mit unseren Daten trainiert und in der App verwendet |
 | 6 | Code gut kommentiert | jede Funktion hat Docstring, schwierige Stellen haben Kommentare |
@@ -24,7 +24,7 @@ Quelle der Regeln: Folien 4, 8, 9 und 10 von `FCS-BWL-GroupProject.pdf` (Canvas)
 ## Weitere Pflichten
 
 - Jede `.py`-Datei mit KI-Code hat oben einen Hinweis `AI citation` mit Tool, Modell und Datum. Prüfen mit: `grep -L "AI citation" $(git ls-files "*.py")`
-- Die App startet: `pip install -r requirements.txt` und `streamlit run app.py`. Fehlende Pakete in `requirements.txt` melden.
+- Die App startet: `pip install -r requirements.txt` und `streamlit run Home.py`. Fehlende Pakete in `requirements.txt` melden.
 - README erklärt, wie man die App startet.
 - Tests laufen: `python3 -m unittest discover tests`
 - Erklärung zur Eigenständigkeit (eine pro Gruppe) ist geplant.

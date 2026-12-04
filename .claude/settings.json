@@ -10,7 +10,7 @@
       "Bash(git pull --rebase *)",
       "Bash(gh run list *)",
       "Bash(gh run view *)",
-      "Bash(streamlit run app.py)"
+      "Bash(streamlit run Home.py)"
     ],
     "deny": [
       "Edit(data/**)"
