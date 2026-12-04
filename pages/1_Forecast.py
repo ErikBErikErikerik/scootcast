@@ -5,7 +5,7 @@ address, finds its 200 m cell and shows the predicted chance for that cell.
 Streamlit shows every file in pages/ as its own page in the sidebar.
 
 AI citation: this file was generated with Claude Code (model Claude Opus 5.5,
-Anthropic) on 2026-12-02 and 2026-12-03 and reviewed by the project team.
+Anthropic) on 2026-12-02, 2026-12-03 and 2026-12-04 and reviewed by the project team.
 """
 
 from datetime import datetime
@@ -32,10 +32,12 @@ st.set_page_config(page_title='ScootCast', page_icon='🛴', layout='centered')
 NEARBY_RADIUS_M = 300
 
 
-@st.cache_data
+@st.cache_data(ttl=600)
 def cached_grid(when):
-    """Return predict_grid(when), computed only once per chosen time (same as in app.py).
+    """Return predict_grid(when), computed only once per chosen time (same as in Home.py).
 
+    ttl=600: after 600 seconds (10 minutes) the result is thrown away and computed again,
+    because the forecast uses the live scooters, which the bot counts every 10 minutes.
     EXTERNAL: st.cache_data (Streamlit docs).
     """
     return predict_grid(when)
