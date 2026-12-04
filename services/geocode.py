@@ -3,7 +3,7 @@
 Data source: Nominatim, the free address search of OpenStreetMap
 (https://nominatim.openstreetmap.org). No API key is needed, but Nominatim
 blocks requests without a User-Agent header and allows at most one request
-per second. The Forecast page therefore caches every address it looks up.
+per second. The My Address page therefore caches every address it looks up.
 
 AI citation: this file was generated with Claude Code (model Claude Opus 5.5,
 Anthropic) on 2026-12-01, 2026-12-03 and 2026-12-04 and reviewed by the project team.

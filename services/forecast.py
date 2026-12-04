@@ -1,4 +1,4 @@
-"""helpers for the Forecast page: find the cell of an address and describe the chance
+"""helpers for the My Address page: find the cell of an address and describe the chance
 
 All functions work on the grid that model.predict.predict_grid() returns:
 a DataFrame with one row per 200 m cell and the columns
@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 # the limits between low / medium / high are defined only once, in components/heatmap.py,
-# so the words on the Forecast page always match the colours on the map
+# so the words on the My Address page always match the colours on the map
 from components.heatmap import THRESHOLD_HIGH, THRESHOLD_MEDIUM
 
 # collector/ has no __init__.py, so Python cannot import from it directly.

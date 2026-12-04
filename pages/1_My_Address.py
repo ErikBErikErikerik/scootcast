@@ -1,4 +1,4 @@
-"""Forecast page: the chance of finding an e-scooter at one address
+"""My Address page: the chance of finding an e-scooter at one address
 
 The user types an address and picks a day and time. The page looks up the
 address, finds its 200 m cell and shows the predicted chance for that cell.

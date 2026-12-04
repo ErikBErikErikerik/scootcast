@@ -70,7 +70,7 @@ Streamlit shows every file in `pages/` as its own page in the sidebar.
 | Page | File | What it shows |
 |---|---|---|
 | Home | `Home.py` | Map of St. Gallen with the chance of a scooter in every 200 m cell at a chosen time today or tomorrow, the scooters standing there right now and a replay of a real day. |
-| Forecast | `pages/1_Forecast.py` | The chance for one address: the user types an address and picks a time, the page finds its cell, shows the chance in numbers and words, suggests a better cell within 300 m and shows a small map. |
+| My Address | `pages/1_My_Address.py` | The chance for one address: the user types an address and picks a time, the page finds its cell, shows the chance in numbers and words, suggests a better cell within 300 m and shows a small map. |
 | Model | `pages/2_Model.py` | How good the forecast is: the model against the evening baseline (Brier score, false alarms), explained in plain English, with its limits. All numbers come from `model_report()`. |
 | Operator | `pages/3_Operator.py` | For the operator: which cells will probably be empty tomorrow morning and where moving scooters overnight pays off most (made-up, adjustable costs). |
 

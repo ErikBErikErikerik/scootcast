@@ -71,7 +71,7 @@ def show_heatmap(grid, center=ST_GALLEN, zoom=13, marker=None):
     """show a prediction grid on the map
 
     grid = DataFrame with the columns lat, lon and probability (from predict_grid)
-    marker = optional (lat, lon), drawn as a black dot, e.g. the address on the Forecast page.
+    marker = optional (lat, lon), drawn as a black dot, e.g. the address on the My Address page.
              Without it the map looks exactly as before.
     """
     # work on a copy, so the cached DataFrame from predict_grid is not changed
