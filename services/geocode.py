@@ -6,7 +6,7 @@ blocks requests without a User-Agent header and allows at most one request
 per second. The Forecast page therefore caches every address it looks up.
 
 AI citation: this file was generated with Claude Code (model Claude Opus 5.5,
-Anthropic) on 2026-12-01 and 2026-12-03 and reviewed by the project team.
+Anthropic) on 2026-12-01, 2026-12-03 and 2026-12-04 and reviewed by the project team.
 """
 
 # library for sending requests to the internet (as in the Poke API example, Unit 6)
@@ -75,6 +75,23 @@ def geocode(address):
     # Nominatim sends the coordinates as text, e.g. "47.4300025", so convert them
     best = results[0]
     return float(best['lat']), float(best['lon']), best['display_name']
+
+
+def short_name(display_name, parts=3):
+    """Return only the first parts of Nominatim's long display_name.
+
+    "Marktplatz, St. Jakob, St. Gallen, Wahlkreis St. Gallen, ..., Schweiz / Suisse / ..."
+    becomes "Marktplatz, St. Jakob, St. Gallen".
+    If the first part is a house number ("51, Rosenbergstrasse, ..."), it is put
+    behind the street, as we write it in Switzerland: "Rosenbergstrasse 51, ...".
+    """
+    # the parts of display_name are separated by a comma and a space
+    pieces = display_name.split(', ')
+    # isdigit() is True if the text only has digits, e.g. "51"
+    if len(pieces) > 1 and pieces[0].isdigit():
+        pieces = [pieces[1] + ' ' + pieces[0]] + pieces[2:]
+    # take the first parts and glue them back together
+    return ', '.join(pieces[:parts])
 
 
 # Test: only runs when this file is started directly (python3 -m services.geocode)

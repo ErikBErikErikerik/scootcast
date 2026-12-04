@@ -23,7 +23,7 @@ from services.forecast import (
     in_area,
     worth_walking,
 )
-from services.geocode import GeocodingUnavailable, geocode
+from services.geocode import GeocodingUnavailable, geocode, short_name
 
 # Page settings, must be the first Streamlit command (same as on the Home page)
 st.set_page_config(page_title='ScootCast', page_icon='🛴', layout='centered')
@@ -94,7 +94,7 @@ else:
     else:
         lat, lon, name = position
         # show which place Nominatim chose, e.g. for "Marktplatz" without a city
-        st.caption(f'Found: {name}')
+        st.caption(f'Found: {short_name(name)}')
 
         if not in_area(lat, lon):
             st.warning('This address is outside our St. Gallen area.')

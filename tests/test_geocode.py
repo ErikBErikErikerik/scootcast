@@ -4,7 +4,7 @@ The tests never use the internet: unittest.mock replaces requests.get with a
 fake that returns a prepared answer, so they also run offline.
 
 AI citation: this file was generated with Claude Code (model Claude Opus 5.5,
-Anthropic) on 2026-12-02 and 2026-12-03 and reviewed by the project team.
+Anthropic) on 2026-12-02, 2026-12-03 and 2026-12-04 and reviewed by the project team.
 """
 
 import sys
@@ -66,6 +66,23 @@ class GeocodeTests(unittest.TestCase):
         with mock.patch('services.geocode.requests.get') as fake_get:
             self.assertIsNone(geocode.geocode('   '))
             fake_get.assert_not_called()
+
+
+class ShortNameTests(unittest.TestCase):
+    def test_keeps_first_three_parts(self):
+        """Only the first three parts of the long name are shown."""
+        name = ('Marktplatz, St. Jakob, St. Gallen, Wahlkreis St. Gallen, St. Gallen, 9004, '
+                'Schweiz / Suisse / Svizzera / Svizra')
+        self.assertEqual(geocode.short_name(name), 'Marktplatz, St. Jakob, St. Gallen')
+
+    def test_house_number_goes_behind_street(self):
+        """Nominatim puts the house number first, we put it behind the street."""
+        name = '51, Rosenbergstrasse, Rosenberg, St. Gallen, 9000, Schweiz'
+        self.assertEqual(geocode.short_name(name), 'Rosenbergstrasse 51, Rosenberg, St. Gallen')
+
+    def test_short_name_stays_the_same(self):
+        """A name with fewer than three parts is returned unchanged."""
+        self.assertEqual(geocode.short_name('St. Gallen'), 'St. Gallen')
 
 
 if __name__ == '__main__':
