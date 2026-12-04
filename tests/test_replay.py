@@ -12,6 +12,9 @@ The tests for read_day, the first snapshot per hour, hours_with_data,
 hours_to_show and the frame title with a date were written with Claude Code
 (model Claude Opus 5.5, Anthropic) on 2026-12-03. The heatmap tests were
 replaced by the BitmapLayer test with Claude Code (model Claude Opus 5.5,
+Anthropic) on 2026-12-04. The tests for count_per_snapshot, snapshot_times,
+layer_order, the frame title with minutes and make_deck with two layers
+replaced the hourly tests; written with Claude Code (model Claude Opus 5.5,
 Anthropic) on 2026-12-04.
 """
 
@@ -28,8 +31,8 @@ sys.path.insert(0, str(PROJECT_DIR / "analysis"))
 sys.path.insert(0, str(PROJECT_DIR))
 
 from load_data import read_day
-from components.replay import (count_per_hour, frame_title, hours_to_show, hours_with_data,
-                               is_scooter, make_deck)
+from components.replay import (count_per_snapshot, frame_title, is_scooter, layer_order,
+                               make_deck, snapshot_times)
 
 LOCAL_TIME = ZoneInfo("Europe/Zurich")
 DAY = date(2026, 11, 19)
@@ -103,60 +106,62 @@ class IsScooterTests(unittest.TestCase):
         self.assertFalse(is_scooter(BICYCLE))
 
 
-class CountPerHourTests(unittest.TestCase):
-    def test_keeps_only_scooters_of_the_day_in_the_first_snapshot(self):
-        rows = [
-            make_row(DAY, 8, 0, SCOOTER),
-            make_row(DAY, 8, 0, BICYCLE, cell_id="100_201"),
-            make_row(DAY, 8, 10, SCOOTER, cell_id="100_202"),
-            make_row(date(2026, 11, 20), 8, 0, SCOOTER, cell_id="100_203"),
-        ]
-        df = count_per_hour(rows, DAY)
-        self.assertEqual(len(df), 1)
-        self.assertEqual(df.iloc[0]["hour"], 8)
-        self.assertEqual(df.iloc[0]["cell_id"], "100_200")
-        self.assertEqual(df.iloc[0]["count"], 1)
+def local_time(hour, minute):
+    """Return the local datetime of DAY at hour:minute, like read_day gives it."""
+    return datetime(DAY.year, DAY.month, DAY.day, hour, minute, tzinfo=LOCAL_TIME)
 
-    def test_adds_up_rows_of_the_same_cell(self):
+
+class CountPerSnapshotTests(unittest.TestCase):
+    def test_two_snapshots_in_one_hour_give_two_times(self):
+        rows = [make_row(DAY, 8, 0, SCOOTER), make_row(DAY, 8, 10, SCOOTER)]
+        df = count_per_snapshot(rows, DAY)
+        self.assertEqual(list(df["time"]), [local_time(8, 0), local_time(8, 10)])
+
+    def test_drops_bicycles(self):
+        rows = [make_row(DAY, 8, 0, SCOOTER),
+                make_row(DAY, 8, 0, BICYCLE, cell_id="100_201")]
+        df = count_per_snapshot(rows, DAY)
+        self.assertEqual(list(df["cell_id"]), ["100_200"])
+
+    def test_adds_up_rows_of_the_same_cell_and_time(self):
         rows = [make_row(DAY, 8, 0, SCOOTER, count=1),
                 make_row(DAY, 8, 0, SCOOTER, count=2)]
-        df = count_per_hour(rows, DAY)
+        df = count_per_snapshot(rows, DAY)
         self.assertEqual(len(df), 1)
         self.assertEqual(df.iloc[0]["count"], 3)
 
-    def test_uses_10_past_if_the_full_hour_is_missing(self):
-        rows = [make_row(DAY, 16, 10, SCOOTER, cell_id="100_200", count=2),
-                make_row(DAY, 16, 20, SCOOTER, cell_id="100_201", count=5)]
-        df = count_per_hour(rows, DAY)
+    def test_drops_rows_of_the_next_day(self):
+        rows = [make_row(DAY, 23, 50, SCOOTER),
+                make_row(date(2026, 11, 20), 0, 0, SCOOTER, cell_id="100_203")]
+        df = count_per_snapshot(rows, DAY)
         self.assertEqual(list(df["cell_id"]), ["100_200"])
-        self.assertEqual(df.iloc[0]["count"], 2)
 
 
-class HoursTests(unittest.TestCase):
-    def test_hours_with_data_skips_empty_hours(self):
-        rows = [make_row(DAY, 21, 0, SCOOTER), make_row(DAY, 23, 10, BICYCLE),
-                make_row(DAY, 21, 10, SCOOTER)]
-        self.assertEqual(hours_with_data(rows), [21, 23])
-
-    def test_other_day_shows_24_hours(self):
-        now = datetime(2026, 12, 3, 21, 15, tzinfo=LOCAL_TIME)
-        self.assertEqual(hours_to_show(DAY, now), list(range(24)))
-
-    def test_today_shows_hours_until_now(self):
-        now = datetime(2026, 12, 3, 21, 15, tzinfo=LOCAL_TIME)
-        hours = hours_to_show(date(2026, 12, 3), now)
-        self.assertEqual(hours, list(range(22)))
-        self.assertEqual(len(hours), 22)
+class SnapshotTimesTests(unittest.TestCase):
+    def test_sorted_without_duplicates_and_with_bicycle_only_times(self):
+        rows = [make_row(DAY, 21, 10, SCOOTER),
+                make_row(DAY, 23, 10, BICYCLE),                  # only bicycles: still a snapshot
+                make_row(DAY, 21, 0, SCOOTER),
+                make_row(DAY, 21, 0, SCOOTER, cell_id="100_201")]  # same time twice
+        self.assertEqual(snapshot_times(rows),
+                         [local_time(21, 0), local_time(21, 10), local_time(23, 10)])
 
 
 class ReplayComponentTests(unittest.TestCase):
-    def test_make_deck_uses_bitmap_layer(self):
-        deck = make_deck("data:image/png;base64,AAAA", [9.3, 47.4, 9.4, 47.5])
-        self.assertEqual(deck.layers[0].type, "BitmapLayer")
+    def test_layer_order_puts_the_new_layer_on_top(self):
+        self.assertEqual(layer_order(0), ("odd", "even"))
+        self.assertEqual(layer_order(1), ("even", "odd"))
+
+    def test_make_deck_with_two_pictures(self):
+        edges = [9.3, 47.4, 9.4, 47.5]
+        deck = make_deck([("odd", "data:image/png;base64,AAAA", edges),
+                          ("even", "data:image/png;base64,BBBB", edges)])
+        self.assertEqual([layer.type for layer in deck.layers], ["BitmapLayer", "BitmapLayer"])
+        self.assertEqual([layer.id for layer in deck.layers], ["odd", "even"])
 
     def test_frame_title(self):
-        self.assertEqual(frame_title(date(2026, 11, 19), 8, 410),
-                         "Thursday 19 November 2026, 08:00: 410 e-scooters")
+        self.assertEqual(frame_title(date(2026, 11, 19), datetime(2026, 11, 19, 7, 40), 412),
+                         "Thursday 19 November 2026, 07:40: 412 e-scooters")
 
 
 if __name__ == "__main__":
