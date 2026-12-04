@@ -21,8 +21,8 @@ Streamlit-App für die FCS-Gruppenarbeit an der HSG (5 Personen). Sie sagt vorau
 | `data/` | gesammelte Schnappschüsse, eine CSV pro Stadt und UTC-Tag |
 | `analysis/` | Daten laden (`load_data.py`), Orte (`places.py`), Tagesprofile (`daily_profile.py`), Störungsliste (`outages.csv`) |
 | `Home.py`, `services/` | Streamlit-App: Startseite und Hilfsfunktionen (Live-Daten, Adresssuche, Prognose, Umverteilung) |
-| `pages/` | weitere Seiten der App: Forecast, Model, Operator |
-| `components/` | wiederverwendbare Bausteine der App (Karte, Heatmap, Zeitauswahl, Filter) |
+| `pages/` | weitere Seiten der App: My Address (Prognose für eine Adresse), Model, Operator |
+| `components/` | wiederverwendbare Bausteine der App (Live-Karte, Heatmap, weiche Karte, Replay, Zeitauswahl) |
 | `model/` | Trainingstabelle (`build_dataset.py`), Training (`train.py`), `predict.py` als Schnittstelle zur App, gespeichertes Modell in `artifacts/` |
 | `tests/` | Tests mit `unittest` |
 | `.claude/` | gemeinsame Claude-Code-Einstellungen, Hook und Skills |
