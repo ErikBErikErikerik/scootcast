@@ -1,17 +1,19 @@
-"""draws the predicted chance of finding a scooter as coloured squares on the map
+"""draws the predicted chance of finding a scooter as one smooth picture on the map
 
-Every square is one 200 m grid cell. The same three colours are used on every page
+The picture (like a rain radar) comes from Moritz' components/smooth_layer.py.
+Invisible 200 m squares on top keep the tooltip. The legend uses the same three colours on every page:
 blue = low (under 30%), orange = medium (30-70%), red = high (70% and more).
 
 AI citation: this file was generated with Claude (model Claude Opus 5.5,
 Anthropic) on 2026-12-01 and reviewed by the project team. The marker parameter
 of show_heatmap was added with Claude Code (model Claude Opus 5.5) on 2026-12-02.
-Updated 2026-12-04 with Claude (model Claude Opus 5.5, Anthropic).
+Updated 2026-12-04 and 2026-12-05 with Claude, Anthropic).
 """
 
 import math
 import pydeck as pdk
 import streamlit as st
+from components.smooth_layer import forecast_colors, smooth_image
 
 # centre of St. Gallen (latitude, longitude)
 ST_GALLEN = (47.4245, 9.3767)
@@ -66,6 +68,14 @@ def cell_corners(lat, lon):
         [lon + half_lon, lat + half_lat],   # top right
         [lon - half_lon, lat + half_lat],   # top left
     ]
+@st.cache_data(ttl=600)
+def cached_smooth_image(grid):
+    """Return (url, bounds) of the smooth forecast picture, made once per grid.
+
+    EXTERNAL: st.cache_data (Streamlit docs). Streamlit compares the grid with
+    the grids it has already seen; for the same grid it returns the saved picture.
+    """
+    return smooth_image(grid, 'probability', forecast_colors)
 
 def show_heatmap(grid, center=ST_GALLEN, zoom=13, marker=None):
     """show a prediction grid on the map
@@ -74,26 +84,38 @@ def show_heatmap(grid, center=ST_GALLEN, zoom=13, marker=None):
     marker = optional (lat, lon), drawn as a black dot, e.g. the address on the My Address page.
              Without it the map looks exactly as before.
     """
-    # work on a copy, so the cached DataFrame from predict_grid is not changed
+       # work on a copy, so the cached DataFrame from predict_grid is not changed
     cells = grid.copy()
-    cells['color'] = cells['probability'].apply(probability_to_color)
     cells['chance'] = cells['probability'].apply(format_percent)
 
     # one square per cell, list of its 4 corners
     cells['square'] = [cell_corners(lat, lon) for lat, lon in zip(cells['lat'], cells['lon'])]
 
-    # EXTERNAL: pydeck (deck.gl for Python) and st.pydeck_chart (Streamlit docs)
-    # one 200m square per cell, coloured by the probability
-    layer = pdk.Layer(
+    # 1. the smooth picture (blue -> orange -> red), made by Moritz' smooth_image().
+    # It is cached (see cached_smooth_image), because one picture takes about 60 ms.
+    url, edges = cached_smooth_image(grid)
+    # EXTERNAL: deck.gl BitmapLayer via pydeck. pdk.types.String keeps the
+    # image URL a plain string (see components/smooth_layer.py).
+    smooth = pdk.Layer(
+        'BitmapLayer',
+        id='smooth',
+        image=pdk.types.String(url),
+        bounds=edges,
+    )
+
+    # 2. invisible squares on top: they show nothing, but keep the tooltip,
+    # because a picture (BitmapLayer) cannot have one
+    squares = pdk.Layer(
         'PolygonLayer',
         data=cells,
         get_polygon='square',
-        get_fill_color='color',
-        stroked=False,          # no border lines between the squares
-        pickable=True,          # needed for the tooltip
+        get_fill_color=[0, 0, 0, 0],   # transparency 0 = invisible
+        stroked=False,
+        pickable=True,                 # needed for the tooltip
     )
 
-    layers = [layer]
+    # order = drawing order: picture at the bottom, squares above, marker on top
+    layers = [smooth, squares]
 
     # only if a marker is given: one black dot on top of the squares
     if marker is not None:
