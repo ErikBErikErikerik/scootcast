@@ -109,6 +109,25 @@ else:
     # --- explanations in plain English ---
     st.header('What the numbers mean', divider='gray')
 
+    st.subheader('How does the model work?')
+    st.write('- **Question:** Will at least one e-scooter stand in this 200 m cell at this time? '
+             'This is a yes/no question, so the model is a classifier. It returns a probability '
+             'between 0 and 1.\n'
+             f'- **Input:** {len(report["features"])} features per cell and time: the time (hour, '
+             'weekday, workday or weekend, lecture period), the position of the cell, how often '
+             'the cell and its neighbours had a scooter at this hour in the past (all earlier days '
+             'and the last 3 days, and on how many days this is based), and how many scooters '
+             'stood in the cell, around it and in the whole city the evening before.\n'
+             '- **Model:** Gradient boosting builds many small decision trees one after the other; '
+             'each new tree corrects the mistakes of the trees before. We compared it with '
+             'logistic regression and the evening baseline (see above).\n'
+             '- **One model for all times:** the time of day is an input, so the same model '
+             'answers for 07:30 and for 18:00.\n'
+             '- **Colours:** the map only turns the probability into colours: blue under '
+             f'{format_percent(THRESHOLD_MEDIUM)}, orange {format_percent(THRESHOLD_MEDIUM)} to '
+             f'{format_percent(THRESHOLD_HIGH)}, red from {format_percent(THRESHOLD_HIGH)}. '
+             'The three colours are not three classes of the model.')
+
     st.subheader('What is a baseline?')
     st.write('A baseline is a very simple way of forecasting that needs no machine learning. '
              'A model is only useful if it does better than the baseline. '
@@ -134,35 +153,16 @@ else:
 
     # --- honest limits ---
     st.header('Limitations', divider='gray')
-
-    st.subheader('How does the model work?')
-    st.write('- **Question:** Will at least one e-scooter stand in this 200 m cell at this time? '
-             'This is a yes/no question, so the model is a classifier. It returns a probability '
-             'between 0 and 1.\n'
-             f'- **Input:** {len(report["features"])} features per cell and time: the time (hour, '
-             'weekday, workday or weekend, lecture period), the position of the cell, how often '
-             'the cell and its neighbours had a scooter at this hour in the past (all earlier days '
-             'and the last 3 days, and on how many days this is based), and how many scooters '
-             'stood in the cell, around it and in the whole city the evening before.\n'
-             '- **Model:** Gradient boosting builds many small decision trees one after the other; '
-             'each new tree corrects the mistakes of the trees before. We compared it with '
-             'logistic regression and the evening baseline (see above).\n'
-             '- **One model for all times:** the time of day is an input, so the same model '
-             'answers for 07:30 and for 18:00.\n'
-             '- **Colours:** the map only turns the probability into colours: blue under '
-             f'{format_percent(THRESHOLD_MEDIUM)}, orange {format_percent(THRESHOLD_MEDIUM)} to '
-             f'{format_percent(THRESHOLD_HIGH)}, red from {format_percent(THRESHOLD_HIGH)}. '
-             'The three colours are not three classes of the model.')
     st.write(f'- Only about **{days_between(report["train_from"], report["train_to"]) // 7} weeks** of data.\n'
              '- Only a few weekend days, so weekend forecasts are less reliable.\n'
              '- The scooter fleet in St. Gallen has been shrinking since 23 November 2026.\n'
              '- The e-bikes were removed at the end of November, so we only forecast scooters.\n'
              '- The model was trained with the scooters counted at 22:00 the evening before. '
              'The app uses the live count at the moment you open it instead, so forecasts made '
-            'during the day are less tested than the numbers above.\n'
+             'during the day are less tested than the numbers above.\n'
              '- From 27 November to 4 December the public feed often repeated the same Dott '
              'positions for hours. We detected this ourselves (identical snapshots) and left '
-                          'this period out of training and the replay.\n'
+             'this period out of training and the replay.\n'
              '- Our data covers only November and early December. Seasonal effects (summer, '
              'snow, holidays) are not in the data, so weather or the time of year might matter '
              'in other months.')
