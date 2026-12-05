@@ -135,7 +135,7 @@ else:
     # --- honest limits ---
     st.header('Limitations', divider='gray')
 
-        st.subheader('How does the model work?')
+    st.subheader('How does the model work?')
     st.write('- **Question:** Will at least one e-scooter stand in this 200 m cell at this time? '
              'This is a yes/no question, so the model is a classifier. It returns a probability '
              'between 0 and 1.\n'
