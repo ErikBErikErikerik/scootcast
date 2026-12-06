@@ -171,6 +171,6 @@ else:
              'snow, holidays) are not in the data, so weather or the time of year might matter '
              'in other months.\n'
              '- For "Today" the model assumes the live count is from the previous evening, for '
-             '"Tomorrow" that it is fresh. Forecasts around midnight can therefore jump, e.g. 45% '
-             'at 23:30 today and 72% at 00:00 tomorrow for the same street. Forecasts for tomorrow '
+             '"Tomorrow" that it is fresh. Forecasts around midnight can therefore jump noticeably '
+             'for the same street (in one of our tests from 45% to 72%). Forecasts for tomorrow '
              'match the training setup best.')
