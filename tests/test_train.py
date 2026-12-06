@@ -3,8 +3,8 @@
 They need no network and no real data: only tiny hand-made tables.
 
 AI citation: this file was generated with Claude Code (models Claude Sonnet 5.5
-and Claude Opus 5.5, Anthropic) on 2026-12-01 and 2026-12-02 and reviewed by
-Moritz.
+and Claude Opus 5.5, Anthropic) on 2026-12-01, 2026-12-02 and 2026-12-06 and
+reviewed by Moritz.
 """
 
 import json
@@ -250,6 +250,25 @@ class SaveTests(unittest.TestCase):
         for table in (info["metrics"], info["ablation_with_weather"]):
             for row in table:
                 self.assertEqual(set(row), set(train.REPORT_COLUMNS))
+
+    def test_n_days_counts_only_days_with_data(self):
+        # Rows on 1, 2 and 5 December: the span is 5 days, but only 3 have data
+        # (like days removed by the outage filter).
+        data = make_small_data(n=6)
+        data["time"] = pd.to_datetime(
+            [
+                "2026-12-01 08:00",
+                "2026-12-01 09:00",
+                "2026-12-02 08:00",
+                "2026-12-05 08:00",
+                "2026-12-05 09:00",
+                "2026-12-05 10:00",
+            ]
+        ).tz_localize("Europe/Zurich")
+        info = make_info(data)
+        self.assertEqual(info["n_days"], 3)
+        self.assertEqual(info["train_from"], "2026-12-01")
+        self.assertEqual(info["train_to"], "2026-12-05")
 
     def test_description_names_the_chosen_model(self):
         info = train.build_info(

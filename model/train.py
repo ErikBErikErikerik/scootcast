@@ -45,8 +45,8 @@ Usage:
     python model/train.py --save   # evaluate, print and save the model
 
 AI citation: this file was generated with Claude Code (models Claude Sonnet
-5.5 and Claude Opus 5.5, Anthropic) on 2026-12-01 and 2026-12-02 and
-reviewed by Moritz.
+5.5 and Claude Opus 5.5, Anthropic) on 2026-12-01, 2026-12-02 and
+2026-12-06 and reviewed by Moritz.
 """
 
 import argparse
@@ -145,7 +145,8 @@ MODEL_LABELS = {
 DESCRIPTION_TAIL = (
     " that predicts at 22:00 the evening before whether at least one e-scooter"
     " will be in a 200 m cell in St. Gallen at a given time tomorrow. Weather"
-    " was tested and left out because it did not improve the forecast."
+    " was tested and left out because it did not improve the forecast in our"
+    " November data."
 )
 # Display names of the segments in evaluate(). "commute" means the hours 7
 # and 8 (COMMUTE_HOURS), so 7:00 to 8:59.
@@ -333,6 +334,8 @@ def build_info(name, results_main, results_ablation, data, per_day, rows):
     knows (cells above the 10 % threshold, see model/model_decisions.md), and
     n_cells is their number. model/predict.py builds on this list, so that
     model and app use the same cells.
+    n_days counts the days that really have data after the outage filter;
+    train_from..train_to is only the span.
     """
     days = data["time"].dt.date
     train_from = days.min().isoformat()
@@ -360,6 +363,9 @@ def build_info(name, results_main, results_ablation, data, per_day, rows):
         "random_state": RANDOM_STATE,
         "rows": {key: int(value) for key, value in rows.items()},
         "n_cells": int(data["cell_id"].nunique()),
+        # Days with at least one snapshot. Outage days are already missing in
+        # data (build_dataset reads via iter_snapshots), so they do not count.
+        "n_days": int(days.nunique()),
         # Sorted, so that every run writes the same order (stable git diff).
         "cells": sorted(str(cell) for cell in data["cell_id"].unique()),
         "beats_baseline_evening": bool(beats),
