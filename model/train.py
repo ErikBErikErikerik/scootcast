@@ -145,8 +145,8 @@ MODEL_LABELS = {
 DESCRIPTION_TAIL = (
     " that predicts at 22:00 the evening before whether at least one e-scooter"
     " will be in a 200 m cell in St. Gallen at a given time tomorrow. Weather"
-    " was tested and left out because it did not improve the forecast in our"
-    " November data."
+    " was tested and improved the forecast only slightly (about 1 %) in our"
+    " November data, so the simpler model without weather is used."
 )
 # Display names of the segments in evaluate(). "commute" means the hours 7
 # and 8 (COMMUTE_HOURS), so 7:00 to 8:59.

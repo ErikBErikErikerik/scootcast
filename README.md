@@ -77,7 +77,7 @@ Streamlit shows every file in `pages/` as its own page in the sidebar.
 
 ## Model
 
-ScootCast predicts the probability (0 to 1) that at least one rentable e-scooter stands in a 200 m cell in St. Gallen at a chosen time. The model is a HistGradientBoosting classifier (scikit-learn) with 15 features. Weather was tested and left out because it did not improve the forecast.
+ScootCast predicts the probability (0 to 1) that at least one rentable e-scooter stands in a 200 m cell in St. Gallen at a chosen time. The model is a HistGradientBoosting classifier (scikit-learn) with 15 features. Weather was tested and improved the forecast only slightly (about 1 %) in our November data, so the simpler model without weather is used.
 
 The app gets the model through `model/predict.py` (`predict_cell()`, `predict_grid()`, `model_report()`) and computes the features the same way as the training:
 
