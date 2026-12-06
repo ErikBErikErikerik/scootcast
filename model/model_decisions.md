@@ -164,6 +164,31 @@ bekannt sein. Dafür steht in der Docstring jeder Feature-Spalte in
 ist das `shift(1)` in den Rate-Features und die `<=22:00`-Grenze in den
 Abend-Features.
 
+## Hängender Feed ab 27.11. (Störungen)
+
+*Ergänzt am 06.12.2026 mit Claude Code (Claude Opus 5.5).*
+
+**Problem:** Ab 27.11. ca. 16:20 lieferte der Feed die Dott-Positionen in
+St. Gallen oft stundenlang unverändert. Der Sammler speicherte weiter alle
+10 Minuten, aber nur Kopien desselben Stands. `check_gaps.py` sieht das
+nicht, weil keine Lücke entsteht.
+
+**Kriterium:** ≥ 3 Schnappschüsse hintereinander mit exakt gleichen
+Dott-Zellzahlen, also 30 Minuten ohne jede Änderung. Vor dem 27.11. kam
+das nie vor.
+
+**Umsetzung:** `analysis/check_stale.py` gibt die fehlenden Zeilen für
+`analysis/outages.csv` aus; `load_data` filtert sie für Training, Replay
+und App heraus. Betroffen ist ein Block vom 27.11. 16:20 bis 4.12. 07:30
+(Schweizer Zeit) plus einzelne Hänger am 4. bis 6.12. (Stand 6.12.:
+23 Zeilen zum Feed).
+
+**Folge:** Die Test-Werktage sind nur noch der 23.–27.11. (5 Tage). Der
+4.12. fällt aus dem Vergleich, weil der Vorabend fehlt und
+`baseline_evening` dort NaN ist; der 5.12. ist ein Samstag. `n_days` in
+der JSON zählt die Tage mit Daten nach dem Filter (28),
+`train_from..train_to` ist nur die Spanne.
+
 ## Wetter-Ablation und finales Modell
 
 **Ablation (Lauf vom 01.12.2026):** `hist_gradient_boosting` einmal mit
@@ -190,14 +215,27 @@ Vorabend; in der App wäre der Nutzen also eher noch kleiner. Folge:
 Open-Meteo ab. Die Ablation läuft in `train.py` weiter mit, damit die
 Zahlen reproduzierbar bleiben (`ablation_with_weather` in der JSON).
 
-**Befund fürs Video:** "Weather doesn't matter for tomorrow morning, last
-night's position does."
+**Finaler Lauf (06.12.2026):** `hist_gradient_boosting`, Brier auf den
+Test-Werktagen:
+
+| | ohne Wetter (gewählt) | mit Wetter | baseline_evening |
+|---|---|---|---|
+| Workday-Brier | 0.1196 | 0.1185 | 0.1386 |
+| Pendlerzeit 7–9 Uhr | 0.1033 | 0.1023 | 0.1217 |
+
+Mit Wetter ist das Modell jetzt minimal besser (~1 %). Der Entscheid
+bleibt ohne Wetter (Erik, 06.12.2026): einfacher, keine Wetterprognose
+nötig, und in der App gäbe es nur die Prognose vom Vorabend.
+
+**Befund fürs Video:** "Weather barely matters for tomorrow morning (about
+1 %), last night's position does."
 
 **Zahlen eingefroren:** `EVAL_END = 2026-12-05` (Erik, 02.12.2026). Der
 letzte Lauf ist am So 6.12., dann ist der 5.12. komplett in den Daten.
 `train.py` lässt direkt nach dem Laden alle späteren Tage weg und druckt
 vorher, bis zu welchem Tag die Tabelle reicht. Test läuft damit vom 21.11.
-bis und mit 5.12.2026; danach ändern sich die Kennzahlen nicht mehr, egal
+bis und mit 5.12.2026; wegen des hängenden Feeds zählen davon nur die
+Werktage 23.–27.11. (siehe Abschnitt oben). Danach ändern sich die Kennzahlen nicht mehr, egal
 wie viele Daten der Bot noch sammelt.
 
 Gespeichert wird nur mit `python model/train.py --save`; ohne `--save`
