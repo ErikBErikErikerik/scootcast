@@ -5,7 +5,7 @@ file that model/train.py writes. Nothing is typed in by hand, so the page shows
 the final numbers automatically after the last training run.
 
 AI citation: this file was generated with Claude Code (model Claude Opus 5.5,
-Anthropic) on 2026-12-02, 2026-12-03, 2026-12-04 and 2026-12-05 and reviewed by the project team.
+Anthropic) on 2026-12-02, 2026-12-03, 2026-12-04, 2026-12-05 and 2026-12-06 and reviewed by the project team.
 """
 
 from datetime import date
@@ -49,9 +49,13 @@ if 'metrics' not in report:
     st.info('The model report is not available yet.')
 else:
     # --- what the model does, all numbers from the report ---
+    # days that really have data (outages left out); older reports without n_days
+    # fall back to counting all days from the first to the last day
+    n_days = report.get('n_days', days_between(report['train_from'], report['train_to']))
+
     st.write(report['description'])
     st.write(f'It covers **{report["n_cells"]}** cells of 200 m in St. Gallen and was trained on '
-             f'**{days_between(report["train_from"], report["train_to"])} days** of our own data '
+             f'**{n_days} days** of our own data '
              f'({report["train_from"]} to {report["train_to"]}).')
 
     # --- comparison table ---
@@ -153,16 +157,20 @@ else:
 
     # --- honest limits ---
     st.header('Limitations', divider='gray')
-    st.write(f'- Only about **{days_between(report["train_from"], report["train_to"]) // 7} weeks** of data.\n'
+    st.write(f'- Only **{n_days} days** with data.\n'
              '- Only a few weekend days, so weekend forecasts are less reliable.\n'
              '- The scooter fleet in St. Gallen has been shrinking since 23 November 2026.\n'
              '- The e-bikes were removed at the end of November, so we only forecast scooters.\n'
              '- The model was trained with the scooters counted at 22:00 the evening before. '
              'The app uses the live count at the moment you open it instead, so forecasts made '
              'during the day are less tested than the numbers above.\n'
-             '- From 27 November to 4 December the public feed often repeated the same Dott '
+             '- From 27 November to 6 December the public feed often repeated the same Dott '
              'positions for hours. We detected this ourselves (identical snapshots) and left '
              'this period out of training and the replay.\n'
              '- Our data covers only November and early December. Seasonal effects (summer, '
              'snow, holidays) are not in the data, so weather or the time of year might matter '
-             'in other months.')
+             'in other months.\n'
+             '- For "Today" the model assumes the live count is from the previous evening, for '
+             '"Tomorrow" that it is fresh. Forecasts around midnight can therefore jump, e.g. 45% '
+             'at 23:30 today and 72% at 00:00 tomorrow for the same street. Forecasts for tomorrow '
+             'match the training setup best.')
