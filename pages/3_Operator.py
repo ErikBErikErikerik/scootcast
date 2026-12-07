@@ -10,7 +10,9 @@ of the operator. Predictions come only from model.predict.predict_grid, so
 the page keeps working when the baseline is replaced by the real model.
 
 AI citation: this file was generated with Claude Code (model Claude Opus 5.5,
-Anthropic) on 2026-12-01 and reviewed by Johannes.
+Anthropic) on 2026-12-01 and reviewed by Johannes. On 2026-12-07 the
+"Fleet over time" section was moved into an expander with Claude Code
+(model Claude Opus 5.5, Anthropic).
 """
 
 import sys
@@ -223,16 +225,6 @@ def main():
     if not plan.empty:
         st.dataframe(plan_table(plan, time_label), hide_index=True, width="stretch")
 
-    # --- Fleet over time ---
-    st.header("Fleet over time")
-    st.write("The scooter fleet in St. Gallen has been shrinking since late November, "
-             "so placing the remaining scooters well matters more.")
-    if FLEET_CHART.exists():
-        st.image(str(FLEET_CHART), width="stretch")
-    else:
-        st.info("The fleet chart is not available yet. Create it with "
-                "analysis/fleet_over_time.py.")
-
     # --- Explanation ---
     with st.expander("How this works"):
         st.write(
@@ -253,6 +245,16 @@ def main():
             "expected number of filled cells is a sum of separate chances, not a "
             "guarantee."
         )
+
+    # --- Fleet over time (folded, below the explanation) ---
+    with st.expander("Fleet over time"):
+        st.write("The scooter fleet in St. Gallen has been shrinking since late November, "
+                 "so placing the remaining scooters well matters more.")
+        if FLEET_CHART.exists():
+            st.image(str(FLEET_CHART), width="stretch")
+        else:
+            st.info("The fleet chart is not available yet. Create it with "
+                    "analysis/fleet_over_time.py.")
 
 
 main()
