@@ -7,7 +7,7 @@ blue = low (under 30%), orange = medium (30-70%), red = high (70% and more).
 AI citation: this file was generated with Claude (model Claude Opus 5.5,
 Anthropic) on 2026-12-01 and reviewed by the project team. The marker parameter
 of show_heatmap was added with Claude Code (model Claude Opus 5.5) on 2026-12-02.
-Updated 2026-12-04 and 2026-12-05 with Claude, Anthropic).
+Updated 2026-12-04 and 2026-12-05 with Claude (model Claude Opus 5.5, Anthropic).
 """
 
 import math
@@ -68,6 +68,8 @@ def cell_corners(lat, lon):
         [lon + half_lon, lat + half_lat],   # top right
         [lon - half_lon, lat + half_lat],   # top left
     ]
+
+
 @st.cache_data(ttl=600)
 def cached_smooth_image(grid):
     """Return (url, bounds) of the smooth forecast picture, made once per grid.
@@ -84,7 +86,7 @@ def show_heatmap(grid, center=ST_GALLEN, zoom=13, marker=None):
     marker = optional (lat, lon), drawn as a black dot, e.g. the address on the My Address page.
              Without it the map looks exactly as before.
     """
-       # work on a copy, so the cached DataFrame from predict_grid is not changed
+    # work on a copy, so the cached DataFrame from predict_grid is not changed
     cells = grid.copy()
     cells['chance'] = cells['probability'].apply(format_percent)
 
@@ -136,3 +138,4 @@ def show_heatmap(grid, center=ST_GALLEN, zoom=13, marker=None):
                     tooltip={'text': 'Chance of a scooter: {chance}'})
     st.pydeck_chart(deck)
     st.caption(LEGEND)
+    st.caption('Forecast per 200 m cell, smoothed between cells for display.')
