@@ -19,7 +19,7 @@ from model.predict import predict_grid
 from services.scooter_api import get_scooters
 
 # Page settings, must be the first Streamlit command (as in streamlit_demo_full.py, Unit 4)
-st.set_page_config(page_title='ScootCast', page_icon='🛴', layout='centered')
+st.set_page_config(page_title='ScootCast', page_icon='🛴', layout='wide')
 
 
 @st.cache_data(ttl=600)
