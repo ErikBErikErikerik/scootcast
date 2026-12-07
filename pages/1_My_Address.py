@@ -26,7 +26,7 @@ from services.forecast import (
 from services.geocode import GeocodingUnavailable, geocode, short_name
 
 # Page settings, must be the first Streamlit command (same as on the Home page)
-st.set_page_config(page_title='ScootCast', page_icon='🛴', layout='centered')
+st.set_page_config(page_title='ScootCast', page_icon='🛴', layout='wide')
 
 # how far we look for a better cell around the address
 NEARBY_RADIUS_M = 300

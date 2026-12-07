@@ -7,7 +7,7 @@ blue = low (under 30%), orange = medium (30-70%), red = high (70% and more).
 AI citation: this file was generated with Claude (model Claude Opus 5.5,
 Anthropic) on 2026-12-01 and reviewed by the project team. The marker parameter
 of show_heatmap was added with Claude Code (model Claude Opus 5.5) on 2026-12-02.
-Updated 2026-12-04 and 2026-12-05 with Claude (model Claude Opus 5.5, Anthropic).
+Updated 2026-12-04, 2026-12-05 and 2026-12-07 with Claude (model Claude Opus 5.5, Anthropic).
 """
 
 import math
@@ -125,11 +125,15 @@ def show_heatmap(grid, center=ST_GALLEN, zoom=13, marker=None):
             'ScatterplotLayer',
             data=[{'lat': marker[0], 'lon': marker[1]}],
             get_position='[lon, lat]',      # pydeck wants longitude first
-            get_radius=25,                  # radius in meters
+                        # EXTERNAL: radius_units / line_width_units (deck.gl ScatterplotLayer docs).
+            # pdk.types.String is needed, otherwise pydeck reads 'pixels' as a formula
+            radius_units=pdk.types.String('pixels'),      # same size on screen at every zoom
+            get_radius=9,                                 # radius in pixels
             get_fill_color=COLOR_MARKER,
             get_line_color=COLOR_MARKER_BORDER,
             stroked=True,
-            line_width_min_pixels=2,
+            line_width_units=pdk.types.String('pixels'),  # border also in pixels, so it never covers the dot
+            get_line_width=2,
         )
         layers.append(marker_layer)
 
